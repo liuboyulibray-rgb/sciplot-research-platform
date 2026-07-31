@@ -33,3 +33,5 @@
 .panel-setting-list .legend-check{display:flex;grid-template-columns:auto 1fr;align-items:center;gap:6px}.panel-setting-list .legend-check input{width:auto;min-height:auto}.controls .check{display:flex;grid-template-columns:auto 1fr;align-items:center;gap:7px}.controls .check input{width:auto;min-height:auto}
 
 .panel-series{display:flex!important;grid-column:1/-1;flex-wrap:wrap;align-items:center;gap:7px!important;padding:8px 0 11px;border-bottom:1px solid #e3eaed}.panel-series>span{font-weight:800;color:#4b6069}.panel-series label{display:flex!important;grid-template-columns:auto 1fr;align-items:center;gap:5px;padding:6px 8px;border:1px solid #dce6ea;border-radius:7px;background:#f8fafb}.panel-series input{width:auto!important;min-height:auto!important}.panel-series button{margin-left:auto;padding:7px 10px;border:1px solid #cbdade;border-radius:7px;background:#eef6f8}
+
+.plot-interaction{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 14px;border-top:1px solid #dbe5e9;color:#60747d;font-size:13px}.plot-interaction strong{color:#087c91;font-family:Consolas,monospace}.canvas-card canvas{touch-action:none}
