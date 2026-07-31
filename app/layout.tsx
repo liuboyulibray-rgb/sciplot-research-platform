@@ -1,4 +1,4 @@
-﻿import type {Metadata} from "next";
+import type {Metadata} from "next";
 import "./globals.css";
-export const metadata:Metadata={title:"HPLC 在线自动绘图",description:"从 LabSolutions TXT 自动提取 HPLC 数据，按波段和类型分组叠图并逐线编辑。",openGraph:{title:"HPLC 在线自动绘图",description:"TXT 上传、波段识别、分组叠图、逐线编辑与 PNG 导出。",images:["/og.png"]},twitter:{card:"summary_large_image",images:["/og.png"]}};
+export const metadata:Metadata={title:"科研绘图平台",description:"HPLC、电化学、XRD、定量计算与科研图片导出一体化平台。",openGraph:{title:"科研绘图平台",description:"HPLC、电化学、XRD、定量计算、图形编辑与高清导出。",images:["/og.png"]},twitter:{card:"summary_large_image",images:["/og.png"]}};
 export default function RootLayout({children}:{children:React.ReactNode}){return <html lang="zh-CN"><body>{children}</body></html>}
