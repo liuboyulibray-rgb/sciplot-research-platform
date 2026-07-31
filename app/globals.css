@@ -35,3 +35,15 @@
 .panel-series{display:flex!important;grid-column:1/-1;flex-wrap:wrap;align-items:center;gap:7px!important;padding:8px 0 11px;border-bottom:1px solid #e3eaed}.panel-series>span{font-weight:800;color:#4b6069}.panel-series label{display:flex!important;grid-template-columns:auto 1fr;align-items:center;gap:5px;padding:6px 8px;border:1px solid #dce6ea;border-radius:7px;background:#f8fafb}.panel-series input{width:auto!important;min-height:auto!important}.panel-series button{margin-left:auto;padding:7px 10px;border:1px solid #cbdade;border-radius:7px;background:#eef6f8}
 
 .plot-interaction{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 14px;border-top:1px solid #dbe5e9;color:#60747d;font-size:13px}.plot-interaction strong{color:#087c91;font-family:Consolas,monospace}.canvas-card canvas{touch-action:none}
+
+/* Foolproof plotting controls and responsive per-curve range cards */
+.smart-plot-card{display:grid;gap:7px;margin:0 0 14px;padding:13px;border:1px solid #bfe0e6;border-radius:11px;background:linear-gradient(145deg,#effbfc,#f8fcfd)}
+.smart-plot-card strong{color:#075f72;font-size:14px}.smart-plot-card span,.field-help{margin:0;color:#687c85;font-size:11px;line-height:1.5}
+.plot-layout aside .smart-button{width:100%;margin:2px 0 0;padding:10px;border:0;border-radius:9px;background:#087c91;color:#fff;font-weight:800;box-shadow:0 4px 12px rgba(8,124,145,.18)}
+.annotation-list>.curve-range-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:11px}
+.annotation-list>.curve-range-row>strong{grid-column:1/-1;overflow-wrap:anywhere;padding-bottom:7px;border-bottom:1px solid #dfe8eb;color:#16313d;font-size:13px;line-height:1.35}
+.annotation-list>.curve-range-row>label{display:grid;grid-template-columns:1fr;gap:4px;min-width:0;margin:0;font-size:11px;color:#536872}
+.annotation-list>.curve-range-row input{width:100%;min-width:0;padding:8px;font-size:12px}
+.annotation-list>.curve-range-row>button{grid-column:1/-1;margin:1px 0 0}
+@media(max-width:950px){.annotation-list>.curve-range-row{grid-template-columns:repeat(4,minmax(110px,1fr));overflow-x:auto}.annotation-list>.curve-range-row>strong,.annotation-list>.curve-range-row>button{grid-column:1/-1}}
+@media(max-width:620px){.annotation-list>.curve-range-row{grid-template-columns:1fr 1fr;overflow:visible}}
