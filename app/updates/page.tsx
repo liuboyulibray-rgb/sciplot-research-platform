@@ -1,4 +1,5 @@
 const releases = [
+[49,"Gamry DTA 与 Bruker RAW1.01 上传后自动读取并展示原始采集参数。"],
 [48,"新增 Bruker RAW1.01 二进制 XRD 直接解析；修复各数据页上传框与参数控件重叠，统一自适应布局。"],
 [47,"新增完整版本记录与新版详细手册；首页改为简洁页脚；支持文本型 RAW 自动识别，并提示无法直接读取的专有二进制 RAW。"],
 [46,"新增 Nature、ACS、Elsevier、Wiley、RSC 等出版社科研绘图模板，保留平台默认样式。"],
@@ -48,4 +49,4 @@ const releases = [
 [2,"HPLC 输出样式匹配参考图，Y 轴取消科学计数法。"],
 [1,"科研绘图平台初版：HPLC TXT 自动识别、分组叠加、编辑与 PNG 导出。"]
 ] as const;
-export default function Updates(){return <main className="updates-page"><header className="updates-hero"><a href="/">← 返回科研绘图平台</a><p>RELEASE NOTES</p><h1>版本更新记录</h1><span>记录科研绘图平台每个版本新增的功能、优化与问题修复。</span><div><strong>当前版本 v48</strong><small>共 {releases.length} 个版本</small></div></header><section className="updates-summary"><div><b>从 HPLC 到综合科研绘图</b><span>平台已经覆盖 HPLC、XRD、XPS、XAS、CV、LSV、CA、CP、EIS 与定量计算。</span></div><div><b>持续优化傻瓜式操作</b><span>自动识别数据、自动选择坐标，并保留完整的专业调节能力。</span></div></section><section className="release-list">{releases.map(([version,note],i)=><article className={i===0?"latest":""} key={version}><div><span>v{version}</span>{i===0&&<b>最新版本</b>}</div><p>{note}</p></article>)}</section><footer>Creator: Liu Boyu · 科研绘图平台</footer></main>}
+export default function Updates(){return <main className="updates-page"><header className="updates-hero"><a href="/">← 返回科研绘图平台</a><p>RELEASE NOTES</p><h1>版本更新记录</h1><span>记录科研绘图平台每个版本新增的功能、优化与问题修复。</span><div><strong>当前版本 v49</strong><small>共 {releases.length} 个版本</small></div></header><section className="updates-summary"><div><b>从 HPLC 到综合科研绘图</b><span>平台已经覆盖 HPLC、XRD、XPS、XAS、CV、LSV、CA、CP、EIS 与定量计算。</span></div><div><b>持续优化傻瓜式操作</b><span>自动识别数据、自动选择坐标，并保留完整的专业调节能力。</span></div></section><section className="release-list">{releases.map(([version,note],i)=><article className={i===0?"latest":""} key={version}><div><span>v{version}</span>{i===0&&<b>最新版本</b>}</div><p>{note}</p></article>)}</section><footer>Creator: Liu Boyu · 科研绘图平台</footer></main>}
