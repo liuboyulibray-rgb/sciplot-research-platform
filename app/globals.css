@@ -103,3 +103,4 @@
 .legend-name-editor label>span{font-size:26px;line-height:1;text-align:center}
 .legend-name-editor input{min-width:0;width:100%}
 .legend-name-editor button{padding:8px 10px;white-space:nowrap}
+.workflow-steps{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 16px}.workflow-steps span{padding:8px 12px;border-radius:999px;background:#eef4f6;color:#60727a;font-weight:700}.workflow-steps .active{background:#d9f3f7;color:#087c91}.workflow-steps .done{background:#e9f7ef;color:#177847}.tafel-conversion-preview{margin-top:16px;border:1px solid #d9e6ea;border-radius:14px;padding:14px;background:#fff}.tafel-conversion-preview summary{cursor:pointer;font-weight:800;padding:10px}.fit-row{background:#e8f7fb}.analysis-wizard .table-scroll{max-height:360px}.analysis-wizard table{font-size:13px}
