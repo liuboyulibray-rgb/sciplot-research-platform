@@ -53,3 +53,12 @@
 /* Compact homepage footer and refreshed manual */
 .platform-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:18px;padding:20px 24px;border:1px solid #dce6ea;border-radius:14px;background:#fff;color:#60747d}.platform-footer nav{display:flex;gap:8px}.platform-footer a{padding:8px 11px;border-radius:8px;background:#edf6f8;color:#08778c;text-decoration:none;font-weight:700}.manual-actions{display:flex;align-items:center;gap:10px;margin-top:24px}.manual-actions a,.manual-actions b{padding:8px 11px;border:1px solid rgba(255,255,255,.22);border-radius:9px;color:#d8f5f8;text-decoration:none;font-size:13px}.manual-actions b{background:#12859a;border-color:#12859a}.manual-section-title{display:flex;align-items:flex-start;gap:14px;margin-bottom:13px}.manual-section-title>span{display:grid;place-items:center;flex:0 0 38px;height:38px;border-radius:10px;background:#e6f6f8;color:#08798e;font-weight:900}.manual-section-title h2{margin:0!important}.manual-section-title p{margin:5px 0 0;color:#71838b;line-height:1.5}.manual-intro>.eyebrow{margin-bottom:7px}.manual-section ol{display:grid;gap:8px}.formula-reference table{margin-top:16px}@media(max-width:620px){.platform-footer{align-items:flex-start;flex-direction:column}.platform-footer nav{width:100%}.platform-footer a{flex:1;text-align:center}.manual-actions{flex-wrap:wrap}}
 .import-error{margin-top:10px;padding:10px 12px;border-left:4px solid #d97706;border-radius:8px;background:#fff7ed;color:#8a4a06;font-size:13px;line-height:1.5}
+
+/* Data import form overflow fix */
+.input-card,.param-card{min-width:0;overflow:hidden}
+.input-card>h3,.param-card>h3{margin:0 0 14px;line-height:1.3}
+.input-card>.drop-input,.param-card>.drop-input{display:grid;gap:10px;width:100%;min-width:0;margin:0 0 12px;overflow:hidden;line-height:1.35}
+.input-card>.drop-input input[type=file],.param-card>.drop-input input[type=file]{display:block;width:100%;max-width:100%;min-width:0;margin:0;padding:8px;border:1px solid #d9e4e8;border-radius:8px;background:#fff;overflow:hidden;white-space:normal}
+.param-card>label:not(.drop-input){display:grid;gap:6px;width:100%;min-width:0;margin:12px 0;color:#425560;font-size:13px;font-weight:700}
+.param-card>label:not(.drop-input)>input,.param-card>label:not(.drop-input)>select{width:100%;min-width:0}
+@media(max-width:1100px){.data-grid{grid-template-columns:1fr}.input-card,.param-card{overflow:visible}}
