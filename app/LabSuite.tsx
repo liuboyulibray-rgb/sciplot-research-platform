@@ -50,8 +50,26 @@ function linfit(p:P[]){if(p.length<2)return[0,p[0]?.[1]||0];const n=p.length,sx=
 function median(a:number[]){const s=[...a].sort((x,y)=>x-y),n=s.length;return n?s.length%2?s[(n-1)/2]:(s[n/2-1]+s[n/2])/2:0}
 function fitStats(p:P[]){const [m,b]=linfit(p),n=p.length,mean=p.reduce((q,v)=>q+v[1],0)/Math.max(1,n),xm=p.reduce((q,v)=>q+v[0],0)/Math.max(1,n),ssTot=p.reduce((q,v)=>q+(v[1]-mean)**2,0),ssRes=p.reduce((q,v)=>q+(v[1]-(m*v[0]+b))**2,0),r2=ssTot?1-ssRes/ssTot:1,dof=Math.max(1,n-2),rmse=Math.sqrt(ssRes/dof),sxx=p.reduce((q,v)=>q+(v[0]-xm)**2,0),slopeSE=sxx>0?Math.sqrt((ssRes/dof)/sxx):0,t95=n>=30?1.96:n>=15?2.145:n>=10?2.262:2.365;return{m,b,r2,adjustedR2:n>2?1-(1-r2)*(n-1)/(n-2):r2,rmse,slopeSE,ci95:t95*slopeSE}}
 function robustLinearPoints(input:P[]){let p=[...input];for(let pass=0;pass<3&&p.length>=10;pass++){const f=fitStats(p),res=p.map(v=>v[1]-(f.m*v[0]+f.b)),med=median(res),mad=median(res.map(v=>Math.abs(v-med))),sigma=1.4826*mad;if(!sigma||!Number.isFinite(sigma))break;const next=p.filter((_,i)=>Math.abs(res[i]-med)<=3.5*sigma);if(next.length<8||next.length===p.length)break;p=next}return p}
-function bestLinearRegion(raw:P[],minSpan=.3){if(raw.length<8)return robustLinearPoints(raw);const ordered=raw.filter(p=>p.every(Number.isFinite)),stride=Math.max(1,Math.ceil(ordered.length/420)),sample=ordered.filter((_,i)=>i%stride===0),min=Math.max(10,Math.floor(sample.length*.08)),max=Math.max(min,Math.floor(sample.length*.42));let best:P[]=[],score=-Infinity;for(let w=min;w<=max;w+=Math.max(2,Math.floor(min/4)))for(let i=0;i+w<=sample.length;i+=Math.max(1,Math.floor(w/12))){const part=robustLinearPoints(sample.slice(i,i+w)),xs=part.map(p=>p[0]),span=Math.max(...xs)-Math.min(...xs),f=fitStats(part);if(span<minSpan||part.length<8||!Number.isFinite(f.m)||f.m<=.01||f.m>.8)continue;const q=[...part].sort((a,b)=>a[0]-b[0]),slopes=q.slice(1).map((p,k)=>(p[1]-q[k][1])/(p[0]-q[k][0]||1e-12)),second=slopes.slice(1).map((v,k)=>(v-slopes[k])/((q[k+2][0]-q[k][0])/2||1e-12)),curvature=median(second.map(Math.abs)),curvatureScaled=curvature*span/Math.max(Math.abs(f.m),1e-12),mid=Math.floor(part.length/2),f1=fitStats(part.slice(0,Math.max(4,mid))),f2=fitStats(part.slice(Math.max(0,mid-1))),stability=Math.abs(f1.m-f2.m)/Math.max(Math.abs(f.m),1e-12),relative=f.rmse/(Math.abs(f.m)*span+1e-12),scoreNow=f.adjustedR2-relative*.35-stability*.12-Math.min(curvatureScaled,2)*.08+(span>=.4&&span<=.7?.045:Math.min(span,1.5)*.015)+Math.log(part.length)*.002;if(stability<.5&&curvatureScaled<1&&scoreNow>score){score=scoreNow;best=part}}return best.length?best:robustLinearPoints(ordered)}
-function inferredScanRate(name:string,index:number){const m=name.match(/(?:^|[^0-9])(\d+(?:\.\d+)?)\s*(?:mV\s*[/_-]?\s*s|mVs|mVps)/i)||name.match(/(?:scan|rate|扫速)[^0-9]*(\d+(?:\.\d+)?)/i);return m?Number(m[1]):[5,10,20,30,40,50,60,80,100][index]||10*(index+1)}
+function bestLinearRegion(raw:P[],minSpan=.3){
+ const ordered=raw.filter(p=>p.every(Number.isFinite)).sort((a,b)=>a[0]-b[0]);
+ if(ordered.length<8)return [];
+ const stride=Math.max(1,Math.ceil(ordered.length/600)),sample=ordered.filter((_,i)=>i%stride===0);
+ const search=(preferred:boolean)=>{let best:P[]=[],bestScore=-Infinity;
+  for(let i=0;i<sample.length-7;i++)for(let j=i+7;j<sample.length;j++){
+   const span=sample[j][0]-sample[i][0];
+   if(span<minSpan)continue;
+   if(preferred&&span<.4)continue;
+   if(span>(preferred?.7:1.0))break;
+   const part=robustLinearPoints(sample.slice(i,j+1));if(part.length<8)continue;
+   const f=fitStats(part);if(!Number.isFinite(f.m)||f.m<=.01||f.m>.8)continue;
+   const mid=Math.floor(part.length/2),f1=fitStats(part.slice(0,Math.max(4,mid))),f2=fitStats(part.slice(Math.max(0,mid-1)));
+   const stability=Math.abs(f1.m-f2.m)/Math.max(Math.abs(f.m),1e-12),relative=f.rmse/(Math.abs(f.m)*span+1e-12);
+   const score=f.adjustedR2*100-relative*.8-stability*.3-Math.abs(span-.55)*.02+Math.log(part.length)*.001;
+   if(stability<.45&&score>bestScore){bestScore=score;best=part}
+  }return best};
+ const preferred=search(true);if(preferred.length)return preferred;
+ const fallback=search(false);return fallback.length?fallback:[];
+}function inferredScanRate(name:string,index:number){const m=name.match(/(?:^|[^0-9])(\d+(?:\.\d+)?)\s*(?:mV\s*[/_-]?\s*s|mVs|mVps)/i)||name.match(/(?:scan|rate|扫速)[^0-9]*(\d+(?:\.\d+)?)/i);return m?Number(m[1]):[5,10,20,30,40,50,60,80,100][index]||10*(index+1)}
 export default function LabSuite({onSelectHplc}:{onSelectHplc?:()=>void}){
  const[homeLanguage,setHomeLanguage]=useState<"mixed"|"zh"|"en">("mixed"),[homeOrder,setHomeOrder]=useState<string[]>(()=>MODES.map(m=>m[0])),[homeClock,setHomeClock]=useState("");
  useEffect(()=>{try{const saved=JSON.parse(localStorage.getItem("scientific-method-order")||"[]");if(Array.isArray(saved)&&saved.length)setHomeOrder([...saved.filter((id:string)=>MODES.some(m=>m[0]===id)),...MODES.map(m=>m[0]).filter(id=>!saved.includes(id))])}catch{};const update=()=>setHomeClock(new Intl.DateTimeFormat(homeLanguage==="en"?"en-US":"zh-CN",{dateStyle:"full",timeStyle:"medium"}).format(new Date()));update();const timer=setInterval(update,1000);return()=>clearInterval(timer)},[homeLanguage]);
