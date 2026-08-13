@@ -97,6 +97,33 @@
 .plot-quickbar button:hover{transform:translateY(-1px);border-color:#1597aa;color:#08778c}
 .plot-interaction{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:8px 11px;border-radius:9px;background:#eef6f8;color:#526b75;font-size:12px}
 .plot-interaction strong{color:#07677a}
+
+/* Unified analysis workspace */
+.plot-page,.data-page{--panel:#fff;--panel-soft:#f7fafb;--line:#dbe6e9;--ink:#173844;--muted:#657a83;--accent:#087c91}
+.plot-layout aside,.canvas-card,.reading-assistant-below,.calculation-results,.reference-info{border:1px solid var(--line);border-radius:14px;background:var(--panel);box-shadow:0 5px 18px rgba(26,65,79,.05)}
+.plot-layout aside button,.canvas-card button,.reading-assistant-below button{border:1px solid #cbdde2;border-radius:8px;background:#fff;color:#24505e;font-weight:700}
+.plot-layout aside button:hover,.canvas-card button:hover,.reading-assistant-below button:hover{border-color:#1597aa;background:#edf9fa;color:#076579}
+.plot-layout aside .primary,.reading-controls button{border-color:var(--accent);background:var(--accent);color:#fff}
+.plot-layout aside fieldset+fieldset{margin-top:10px}
+.plot-layout aside fieldset>legend{letter-spacing:.02em}
+.plot-quickbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center}
+.plot-quickbar:before{content:"PLOT"}
+.plot-quickbar>strong{white-space:nowrap}
+.plot-quickbar>span{display:none}
+.plot-quickbar>button{white-space:nowrap}
+.plot-quickbar label{margin-left:auto}
+.reading-assistant-below{overflow:hidden;padding:0!important}
+.reading-head{padding:15px 17px;border-bottom:1px solid var(--line);background:linear-gradient(120deg,#f8fbfc,#edf7f8)}
+.assist-qc,.reading-controls{margin:12px 14px 0}
+.global-quality-gates{margin:10px 14px;padding:10px 12px}
+.global-quality-gates span:nth-of-type(n+2){display:none}
+.reaction-guidance{margin:10px 14px}
+.reading-results{padding:0 14px 14px}
+.reading-results article{position:relative;padding:12px 13px;border-color:#dce8eb;background:#fbfcfd}
+.reading-results article span{font-variant-numeric:tabular-nums}
+.reading-result-title{padding-bottom:7px;border-bottom:1px solid #e5ecef}
+.quality{font-weight:800}
+@media(max-width:900px){.plot-quickbar{display:flex}.global-quality-gates span:nth-of-type(n+2){display:block}}
 .order-buttons{display:flex;align-items:center;gap:5px}.order-buttons button{width:32px;height:32px;padding:0;border:1px solid #cddde2;border-radius:7px;background:#f7fafb;color:#086c80;font-weight:800}.order-buttons button:disabled{opacity:.35}.order-buttons span{min-width:24px;text-align:center;color:#667a83;font-size:12px;font-weight:700}
 
 .combine-toggle{display:flex!important;align-items:center;gap:8px;flex-basis:100%;padding:10px 12px;border:1px solid #bcdfe5;border-radius:9px;background:#eef9fa;color:#086579;font-weight:800}.combine-toggle input{width:auto!important;min-height:auto!important}
