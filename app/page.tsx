@@ -165,7 +165,7 @@ export default function Page() {
     [lineW, setLineW] = useState(3),
     [frameW, setFrameW] = useState(3),
     [plotStyle, setPlotStyle] = useState("line"),
-    [plotRatio, setPlotRatio] = useState("4:3"),
+    [plotSize, setPlotSize] = useState("1200x900"),
     [normalization, setNormalization] = useState("none"),
     [showYTickLabels, setShowYTickLabels] = useState(true),
     [showYTickMarks, setShowYTickMarks] = useState(true),
@@ -245,32 +245,21 @@ export default function Page() {
     const c = canvas.current;
     if (!c) return;
     const draw = () => {
-      const r = c.getBoundingClientRect(),
-        d = devicePixelRatio || 1,
-        W = Math.max(640, r.width),
-        ratio =
-          plotRatio === "16:9"
-            ? 16 / 9
-            : plotRatio === "3:2"
-              ? 3 / 2
-              : plotRatio === "1:1"
-                ? 1
-                : 4 / 3,
-        H = Math.round(W / ratio);
-      c.width = W * d;
-      c.height = H * d;
+      const [W, H] = plotSize.split("x").map(Number);
+      c.width = W;
+      c.height = H;
+      c.style.aspectRatio = `${W}/${H}`;
       const q = c.getContext("2d")!;
-      (q.scale(d, d),
-        (L = 92),
-        (R = 32),
-        (T = 30),
-        (B = 76),
-        (pw = W - L - R),
-        (ph = H - T - B),
-        (sx = (x: number) =>
-          L + ((x - bounds.xMin) / (bounds.xMax - bounds.xMin)) * pw),
-        (sy = (y: number) =>
-          T + ph - ((y - bounds.yMin) / (bounds.yMax - bounds.yMin)) * ph));
+      const L = 92,
+        R = 32,
+        T = 30,
+        B = 76,
+        pw = W - L - R,
+        ph = H - T - B,
+        sx = (x: number) =>
+          L + ((x - bounds.xMin) / (bounds.xMax - bounds.xMin)) * pw,
+        sy = (y: number) =>
+          T + ph - ((y - bounds.yMin) / (bounds.yMax - bounds.yMin)) * ph;
       q.fillStyle = "#fff";
       q.fillRect(0, 0, W, H);
       q.strokeStyle = "#d9e2ea";
@@ -418,9 +407,7 @@ export default function Page() {
       q.restore();
     };
     draw();
-    const ro = new ResizeObserver(draw);
-    ro.observe(c);
-    return () => ro.disconnect();
+    return;
   }, [
     active,
     styles,
@@ -435,7 +422,7 @@ export default function Page() {
     yLabel,
     showLabels,
     labelScale,
-    plotRatio,
+    plotSize,
     showYTickLabels,
     showYTickMarks,
   ]);
@@ -665,15 +652,16 @@ export default function Page() {
                       </select>
                     </label>
                     <label>
-                      输出图比例
+                      输出图片尺寸
                       <select
-                        value={plotRatio}
-                        onChange={(e) => setPlotRatio(e.target.value)}
+                        value={plotSize}
+                        onChange={(e) => setPlotSize(e.target.value)}
                       >
-                        <option value="4:3">4:3（常用）</option>
-                        <option value="3:2">3:2（双栏）</option>
-                        <option value="16:9">16:9（宽图）</option>
-                        <option value="1:1">1:1（方图）</option>
+                        <option value="1200x900">1200 × 900（4:3 常用）</option>
+                        <option value="1800x1200">1800 × 1200（3:2 双栏）</option>
+                        <option value="1920x1080">1920 × 1080（16:9 宽图）</option>
+                        <option value="1600x1600">1600 × 1600（1:1 方图）</option>
+                        <option value="2400x1800">2400 × 1800（4:3 高清）</option>
                       </select>
                     </label>
                     <label className="axis-visibility">
