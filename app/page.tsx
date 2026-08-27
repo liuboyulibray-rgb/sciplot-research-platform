@@ -1,6 +1,7 @@
 "use client";
 import LabSuite from "./LabSuite";
 import StandardMixAnalyzer from "./StandardMixAnalyzer";
+import HplcCalibrationAnalyzer from "./HplcCalibrationAnalyzer";
 import { canvasPng, saveBlob } from "./download";
 import {
   ChangeEvent,
@@ -496,6 +497,7 @@ export default function Page() {
   return (
     <main>
       {showHplc && <StandardMixAnalyzer />}
+      {showHplc && <HplcCalibrationAnalyzer />}
       {!showHplc && <LabSuite onSelectHplc={() => setShowHplc(true)} />}{" "}
       {showHplc && (
         <section id="quick-hplc" className="quick-hplc">
