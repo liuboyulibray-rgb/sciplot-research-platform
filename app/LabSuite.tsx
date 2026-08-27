@@ -6051,7 +6051,7 @@ export default function LabSuite({
                           checked={assistClean}
                           onChange={(e) => setAssistClean(e.target.checked)}
                         />{" "}
-                        绘图时排除疑似坏点
+                        人工确认：绘图时剔除已标记异常点
                       </label>
                       <label>
                         异常阈值（MAD σ）

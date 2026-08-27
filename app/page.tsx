@@ -918,9 +918,6 @@ export default function Page() {
           )}
         </section>
       )}
-      <footer className="platform-footer">
-        <span>{"Creator: Liu Boyu · 科研绘图平台"}</span>
-      </footer>
     </main>
   );
 }
