@@ -1476,7 +1476,9 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
               <code>Yieldᵢ (%) = (Cᵢ,ₜ − Cᵢ,₀) / Cₛ,₀ × 100%</code>
             </div>
           </section>
-          <section className="analyte-previews">
+          <details className="settings-disclosure data-preview-disclosure">
+            <summary>查看各物质逐条识别与计算明细</summary>
+            <section className="analyte-previews">
             {orderedItems.map((a) => (
               <article key={a.name}>
                 <h3>
@@ -1523,7 +1525,8 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
                 </div>
               </article>
             ))}
-          </section>
+            </section>
+          </details>
           <section className="quant-plot-controls">
             <label>
               Comparison
@@ -1548,7 +1551,9 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
                 </select>
               </label>
             )}
-            <div className="quant-figure-settings">
+            <details className="settings-disclosure">
+              <summary>画布、坐标与全局样式</summary>
+              <div className="quant-figure-settings">
               <label>
                 清晰度
                 <select
@@ -1714,9 +1719,12 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
               >
                 Reset axes
               </button>
-            </div>
+              </div>
+            </details>
             {panels.length > 0 && (
-              <div className="panel-setting-list">
+              <details className="settings-disclosure">
+                <summary>各面板独立设置与图例</summary>
+                <div className="panel-setting-list">
                 {drawPanels.map((metric) => {
                   const d = panelCfg[metric] || {
                     xMin,
@@ -1961,7 +1969,8 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
                     </section>
                   );
                 })}
-              </div>
+                </div>
+              </details>
             )}
             <label className="combine-toggle">
               <input

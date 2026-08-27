@@ -496,8 +496,31 @@ export default function Page() {
     setBounds((b) => ({ ...b, [k]: +v }));
   return (
     <main>
-      {showHplc && <StandardMixAnalyzer />}
-      {showHplc && <HplcCalibrationAnalyzer />}
+      {showHplc && (
+        <section className="hplc-toolbox">
+          <header>
+            <div>
+              <p className="eyebrow">ANALYSIS TOOLBOX</p>
+              <h2>定量与方法工具</h2>
+            </div>
+            <span>按需要展开，不影响下方快速绘图</span>
+          </header>
+          <details>
+            <summary>
+              <strong>混标保留时间建库与自动积分</strong>
+              <span>适合确认目标物出峰顺序和保存 RT 模板</span>
+            </summary>
+            <StandardMixAnalyzer />
+          </details>
+          <details>
+            <summary>
+              <strong>HPLC 标准曲线</strong>
+              <span>标准样积分、线性方程、R² 与曲线绘制</span>
+            </summary>
+            <HplcCalibrationAnalyzer />
+          </details>
+        </section>
+      )}
       {!showHplc && <LabSuite onSelectHplc={() => setShowHplc(true)} />}{" "}
       {showHplc && (
         <section id="quick-hplc" className="quick-hplc">
