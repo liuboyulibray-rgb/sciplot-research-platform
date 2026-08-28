@@ -10,6 +10,7 @@ import {
 import QuantSuite from "./QuantSuite";
 import CvHplcFeAnalyzer from "./CvHplcFeAnalyzer";
 import StandardMixAnalyzer from "./StandardMixAnalyzer";
+import InverseFitCalculator from "./InverseFitCalculator";
 import { canvasPng, saveBlob } from "./download";
 import { METHOD_INFO, REFERENCE_INFO } from "./methodInfo";
 import { detectSpectrumPeaks } from "./spectralPeaks";
@@ -5953,6 +5954,11 @@ export default function LabSuite({
                     {cdlAnalysis.ecsa.toFixed(3)} cm²
                   </small>
                 </div>
+              )}
+              {mode === "calibration" && (
+                <InverseFitCalculator
+                  series={rangedSeries.map((s) => ({ name: s.name, p: s.p }))}
+                />
               )}
               {(mode === "ca" || mode === "cp") && (
                 <div className="plot-result-card">
