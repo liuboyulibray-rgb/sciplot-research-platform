@@ -4,7 +4,7 @@ const methodNav=[{icon:"⌁",label:"HPLC 色谱",mode:"hplc"},{icon:"◇",label:
 const searchItems=[["HPLC 色谱","hplc"],["XRD / PDF 卡片","xrd"],["XPS 光电子能谱","xps"],["XAS / XANES / EXAFS","xas"],["循环伏安 CV","cv"],["线性扫描 LSV","lsv"],["Tafel 分析","tafel"],["HPLC 定量","quant"],["校准曲线","calibration"],["拉曼光谱","raman"],["红外 FTIR","ftir"],["紫外 UV-Vis","uvvis"],["通用绘图","general"]];
 export default function AppChrome({children}:{children:React.ReactNode}){
  const [open,setOpen]=useState(false),[path,setPath]=useState("/"),[query,setQuery]=useState(""),[notice,setNotice]=useState(false),[profile,setProfile]=useState(false);
- useEffect(()=>setPath(globalThis.location.pathname),[]);const title=path==="/guide"?"使用说明":path==="/updates"?"更新记录":"科研分析工作台";
+ useEffect(()=>setPath(globalThis.location.pathname),[]);const title=path==="/guide"?"使用说明":path==="/updates"?"更新记录":"首页";
  const matches=useMemo(()=>query.trim()?searchItems.filter(([label])=>label.toLowerCase().includes(query.trim().toLowerCase())).slice(0,6):[],[query]);
  const openMethod=(mode:string)=>{if(path!=="/"){globalThis.location.href=`/?open=${mode}`;return}globalThis.dispatchEvent(new CustomEvent("sciplot-open",{detail:mode}));setOpen(false);setQuery("")};
  const goHome=()=>path==="/"?globalThis.dispatchEvent(new CustomEvent("sciplot-open",{detail:"home"})):globalThis.location.assign("/");

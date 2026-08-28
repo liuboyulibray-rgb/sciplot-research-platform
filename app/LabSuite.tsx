@@ -1,6 +1,7 @@
 "use client";
 import {
   ChangeEvent,
+  CSSProperties,
   PointerEvent as ReactPointerEvent,
   useEffect,
   useMemo,
@@ -3732,7 +3733,7 @@ export default function LabSuite({
     </label>
   );
   return (
-    <section className="lab-suite wizard">
+    <section className={`lab-suite wizard step-${step}`}>
       <div className="wizard-head">
         <div>
           <p className="eyebrow">SCIENTIFIC PLOT WORKFLOW</p>
@@ -3768,8 +3769,13 @@ export default function LabSuite({
       </div>
       {step === 1 && (
         <>
-          <section className="dashboard-welcome"><div><span className="dashboard-kicker">{homeFilter==="all"?"WELCOME BACK":homeFilter==="spectrum"?"SPECTROSCOPY CENTER":homeFilter==="electro"?"ELECTROCHEMISTRY CENTER":homeFilter==="chrom"?"CHROMATOGRAPHY CENTER":"CALCULATION CENTER"}</span><h3>{homeFilter==="all"?"柴柴，开始今天的科研分析":homeFilter==="spectrum"?"光谱与 XRD 分析中心":homeFilter==="electro"?"电化学分析中心":homeFilter==="chrom"?"HPLC 定量与标准曲线中心":"计算与通用工具中心"}</h3><p>{homeFilter==="all"?"从数据导入、计算分析到科研图导出，所有流程都在同一个工作台完成。":homeFilter==="spectrum"?"集中处理 XRD、XPS、XAS、NMR、Raman、FTIR、UV–Vis 与热分析数据。":homeFilter==="electro"?"集中处理 CV、LSV、CA、CP、EIS、Tafel、Cdl、EQCM 与 DEMS 数据。":homeFilter==="chrom"?"完成 HPLC 定量、标准曲线、未知样反算与多组分结果联动。":"进行反应动力学、转化率、法拉第效率和通用二维绘图。"}</p></div><div className="dashboard-time"><strong>{homeClock}</strong><span>{DAILY_QUOTES[new Date().getDate()%DAILY_QUOTES.length]}</span></div></section>
-          <section className="dashboard-stats"><article><i>25</i><div><span>分析方法</span><strong>覆盖常用科研场景</strong></div></article><article><i>⌁</i><div><span>本地处理</span><strong>原始数据不离开浏览器</strong></div></article><article><i>3×</i><div><span>高清导出</span><strong>PNG / CSV / TXT</strong></div></article><button onClick={()=>{setMode("general");setStep(2)}}><i>＋</i><div><span>快速入口</span><strong>新建通用绘图</strong></div><b>→</b></button></section>
+          <section className="dashboard-welcome"><div><h3>科研概览</h3><p>选择分析方法，导入数据并完成计算、绘图与导出。</p></div><div className="dashboard-time"><strong>{homeClock}</strong><span>所有数据均在本地浏览器中处理</span></div></section>
+          <div className="overview-layout">
+            <section className="dashboard-stats">
+              {[["25","分析方法","覆盖常用科研场景","#3478f6","4,28 18,21 31,25 44,13 58,20 71,10 86,15 100,6"],["100%","本地处理","原始数据不离开浏览器","#18a875","4,25 18,27 31,18 44,22 58,12 71,17 86,8 100,13"],["3×","高清导出","PNG / CSV / TXT","#8b5cf6","4,29 18,20 31,24 44,17 58,22 71,12 86,16 100,7"],["XY","交互读数","坐标、标线与文本编辑","#f59e0b","4,27 18,17 31,25 44,14 58,20 71,9 86,13 100,5"]].map(([value,label,detail,color,points])=><button key={label} style={{"--metric-color":color} as CSSProperties} onClick={()=>{if(label==="分析方法")setHomeFilter("all");else if(label==="本地处理")setMode("hplc");else setMode("general");if(label!=="分析方法")setStep(2)}}><div className="metric-head"><span>{label}</span><i>↗</i></div><strong>{value}</strong><small>{detail}</small><svg viewBox="0 0 104 34" aria-hidden="true"><polyline points={points}/></svg></button>)}
+            </section>
+            <aside className="quick-panel"><header><strong>快捷入口</strong><span>常用</span></header>{[["⌁","HPLC 色谱分析","hplc","#3478f6"],["✦","XRD 峰匹配","xrd","#8b5cf6"],["∞","循环伏安分析","cv","#18a875"],["⌗","标准曲线","calibration","#f59e0b"]].map(([icon,label,id,color])=><button key={id} onClick={()=>{if(id==="hplc"){onSelectHplc?.();return}setMode(id);setStep(2);setData(null);setReference(null);setReady(false)}}><i style={{background:color}}>{icon}</i><span>{label}</span><b>›</b></button>)}</aside>
+          </div>
           <div className="method-section-head"><div><span>ANALYSIS MODULES</span><h3>选择分析方法</h3></div><div className="method-filters">{[["all","全部"],["chrom","HPLC / 定量"],["spectrum","光谱 / XRD"],["electro","电化学"],["calculation","计算工具"]].map(([id,label])=><button key={id} className={homeFilter===id?"active":""} onClick={()=>setHomeFilter(id)}>{label}</button>)}</div></div>
           <div className="method-grid redesigned-grid">
             {orderedModes.filter(([id])=>MODE_GROUPS[homeFilter]?.includes(id)).map(([id, name, desc]) => {
