@@ -3715,7 +3715,7 @@ export default function LabSuite({
   }
   if (mode === "quant" && step > 1)
     return (
-      <section className="lab-suite wizard">
+      <section className="lab-suite wizard quant-workspace">
         <QuantSuite onBack={() => setStep(1)} />
         <CvHplcFeAnalyzer />
       </section>
