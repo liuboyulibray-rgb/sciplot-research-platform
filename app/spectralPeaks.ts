@@ -35,6 +35,12 @@ const smooth = (y: number[], window: number) =>
       ),
     ),
   );
+export function smoothSpectrum(input: SpectrumPoint[], window = 7): SpectrumPoint[] {
+  const points=[...input].filter(p=>p.every(Number.isFinite)).sort((a,b)=>a[0]-b[0]);
+  if(points.length<5||window<3)return points;
+  const w=Math.min(points.length%2?points.length:points.length-1,Math.max(3,Math.round(window)|1)),m=Math.floor(w/2),den=(2*m+1)*(4*m*m+4*m-3);
+  return points.map(([x],i)=>[x,Array.from({length:w},(_,k)=>{const j=k-m,weight=(3*(3*m*m+3*m-1)-5*(2*m+1)*j*j)/den,index=Math.max(0,Math.min(points.length-1,i+j));return weight*points[index][1]}).reduce((a,b)=>a+b,0)] as SpectrumPoint);
+}
 const interpolate = (a: SpectrumPoint, b: SpectrumPoint, y: number) =>
   a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1] || 1e-30);
 
@@ -63,10 +69,7 @@ export function detectSpectrumPeaks(
       (options.smoothingWindow ??
         Math.min(11, Math.max(3, Math.floor(points.length / 80) * 2 + 1))) | 1,
     ),
-    ys = smooth(
-      points.map((p) => p[1]),
-      w,
-    ),
+    ys = smoothSpectrum(points, w).map((p) => p[1]),
     edge = Math.max(3, Math.ceil(points.length * 0.08)),
     edgeYs = [...ys.slice(0, edge), ...ys.slice(-edge)],
     baseline = median(edgeYs),
@@ -177,9 +180,10 @@ export function detectSpectrumPeaks(
           100,
         ),
       );
+    const denom=signal[q.i-1]-2*signal[q.i]+signal[q.i+1],dx=(points[q.i+1][0]-points[q.i-1][0])/2,offset=Math.abs(denom)>1e-30?Math.max(-.5,Math.min(.5,.5*(signal[q.i-1]-signal[q.i+1])/denom)):0,refinedX=points[q.i][0]+offset*dx,refinedY=points[q.i][1]-0.25*(signal[q.i-1]-signal[q.i+1])*offset*polarity;
     return {
-      x: points[q.i][0],
-      y: points[q.i][1],
+      x: refinedX,
+      y: refinedY,
       height: q.v,
       prominence: q.prominence,
       width: Math.max(0, rx - lx),

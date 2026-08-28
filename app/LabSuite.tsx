@@ -13,7 +13,7 @@ import StandardMixAnalyzer from "./StandardMixAnalyzer";
 import InverseFitCalculator from "./InverseFitCalculator";
 import { canvasPng, saveBlob } from "./download";
 import { METHOD_INFO, REFERENCE_INFO } from "./methodInfo";
-import { detectSpectrumPeaks } from "./spectralPeaks";
+import { detectSpectrumPeaks, smoothSpectrum } from "./spectralPeaks";
 type P = [number, number];
 type Note = { id: number; text: string; x: number; y: number; show: boolean };
 type MetaItem = { label: string; value: string };
@@ -941,6 +941,9 @@ export default function LabSuite({
     [assistClean, setAssistClean] = useState(false),
     [outlierSigma, setOutlierSigma] = useState(4.5),
     [cleanWindow, setCleanWindow] = useState(7),
+    [spectrumSmoothing, setSpectrumSmoothing] = useState(true),
+    [spectrumSmoothWindow, setSpectrumSmoothWindow] = useState(7),
+    [peakSnr, setPeakSnr] = useState(4),
     [reactionSystem, setReactionSystem] = useState("general"),
     [readPoint, setReadPoint] = useState<{
       series: string;
@@ -2056,11 +2059,14 @@ export default function LabSuite({
               );
             return { bad: Math.abs(p[1] - med) > limit && local.length >= 5 };
           }),
+          cleanedRaw = assistClean ? raw.filter((_, j) => !flags[j].bad) : raw,
+          spectrumMode = ["hplc","xrd","xps","raman","ftir","uvvis","nmr1d","thermal","general"].includes(mode),
+          processed = spectrumMode && spectrumSmoothing ? smoothSpectrum(cleanedRaw, spectrumSmoothWindow) : cleanedRaw,
           scaled = {
             ...a,
             name: legendNames[k]?.trim() || a.name,
             sourceName: a.name,
-            p: assistClean ? raw.filter((_, j) => !flags[j].bad) : raw,
+            p: processed,
             rawP: raw,
             outlierCount: flags.filter((v) => v.bad).length,
           };
@@ -2121,6 +2127,8 @@ export default function LabSuite({
     assistClean,
     outlierSigma,
     cleanWindow,
+    spectrumSmoothing,
+    spectrumSmoothWindow,
   ]);
   const readingAnalysis = useMemo(
     () =>
@@ -2138,7 +2146,9 @@ export default function LabSuite({
               ? "positive"
               : "auto",
             maxPeaks: 20,
-            minSnr: 4,
+            minSnr: peakSnr,
+            minDistance: raw.length>2 ? Math.abs(raw.at(-1)![0]-raw[0][0])/Math.max(1,raw.length-1)*(mode==="xrd"?3:5) : undefined,
+            smoothingWindow: spectrumSmoothing ? spectrumSmoothWindow : 3,
           }),
           detectedPeaks = peakDetection.peaks,
           win = Math.max(
@@ -2294,7 +2304,7 @@ export default function LabSuite({
           detectedPeaks,
         };
       }),
-    [rangedSeries, analysisThreshold, analysisX, mode],
+    [rangedSeries, analysisThreshold, analysisX, mode, peakSnr, spectrumSmoothing, spectrumSmoothWindow],
   );
   const readingCsv = useMemo(
     () =>
@@ -6081,6 +6091,21 @@ export default function LabSuite({
                           onChange={(e) => setCleanWindow(+e.target.value)}
                         />
                       </label>
+                      {["hplc","xrd","xps","raman","ftir","uvvis","nmr1d","thermal","general"].includes(mode) && <>
+                        <label className="inline-check">
+                          <input type="checkbox" checked={spectrumSmoothing} onChange={(e)=>setSpectrumSmoothing(e.target.checked)} />
+                          Savitzky–Golay 平滑
+                        </label>
+                        <label>
+                          平滑窗口（点）
+                          <input type="number" min="3" max="51" step="2" value={spectrumSmoothWindow} onChange={(e)=>setSpectrumSmoothWindow(Math.max(3,+e.target.value|1))} />
+                        </label>
+                        <label>
+                          峰识别阈值 S/N
+                          <input type="number" min="2" max="20" step="0.5" value={peakSnr} onChange={(e)=>setPeakSnr(+e.target.value)} />
+                        </label>
+                        <button type="button" onClick={()=>{const preset=mode==="xrd"?{w:5,s:3.5}:mode==="uvvis"?{w:11,s:4}:mode==="ftir"?{w:9,s:4}:{w:7,s:4};setSpectrumSmoothing(true);setSpectrumSmoothWindow(preset.w);setPeakSnr(preset.s)}}>应用当前谱图推荐参数</button>
+                      </>}
                       <label>
                         反应体系
                         <select
