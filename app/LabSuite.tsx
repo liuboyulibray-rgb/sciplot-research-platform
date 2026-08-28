@@ -2796,8 +2796,7 @@ export default function LabSuite({
       g.setLineDash([8, 6]);
       g.lineWidth = Math.max(1.2, frame * 0.45);
       g.font = `700 ${Math.max(11, (tick * W) / 1080)}px ${font}`;
-      readingAnalysis.forEach((r: any) => {
-        const spectrumMode = [
+      const spectrumModeForMarks = [
             "hplc",
             "xrd",
             "xps",
@@ -2808,12 +2807,50 @@ export default function LabSuite({
             "thermal",
             "general",
             "calibration",
-          ].includes(mode),
-          marks = spectrumMode
-            ? (r.detectedPeaks || [])
-                .slice(0, 12)
-                .map((p: any, i: number) => [p.x, `P${i + 1}`])
-            : mode === "cv"
+          ].includes(mode);
+      if (spectrumModeForMarks) {
+        const mergeTolerance = mode === "xrd" ? 0.12 : Math.max(1e-12, (x1 - x0) * 0.002),
+          candidates = readingAnalysis
+            .flatMap((r: any) =>
+              (r.detectedPeaks || []).map((p: any) => ({
+                x: p.x,
+                weight: Math.max(p.prominence || p.height || 1, 1e-30),
+              })),
+            )
+            .filter((p: any) => Number.isFinite(p.x))
+            .sort((a: any, b: any) => a.x - b.x),
+          clusters: Array<{ x: number; weight: number; count: number }> = [];
+        candidates.forEach((p: any) => {
+          const last = clusters.at(-1);
+          if (last && Math.abs(p.x - last.x) <= mergeTolerance) {
+            const weight = last.weight + p.weight;
+            last.x = (last.x * last.weight + p.x * p.weight) / weight;
+            last.weight = weight;
+            last.count += 1;
+          } else clusters.push({ x: p.x, weight: p.weight, count: 1 });
+        });
+        clusters
+          .sort((a, b) => b.weight - a.weight)
+          .slice(0, 12)
+          .sort((a, b) => a.x - b.x)
+          .forEach((p, i) => {
+            const xx = sx(p.x);
+            g.strokeStyle = "#087c91";
+            g.beginPath();
+            g.moveTo(xx, T);
+            g.lineTo(xx, T + ph);
+            g.stroke();
+            g.fillStyle = "#087c91";
+            g.textAlign = "left";
+            g.textBaseline = "top";
+            g.fillText(
+              `P${i + 1} ${axisText(p.x)}${p.count > 1 ? ` ×${p.count}` : ""}`,
+              Math.min(xx + 5, L + pw - 150),
+              T + 8,
+            );
+          });
+      } else readingAnalysis.forEach((r: any) => {
+        const marks = mode === "cv"
             ? [
                 [r.ea, "Ea"],
                 [r.ec, "Ec"],
@@ -2827,8 +2864,8 @@ export default function LabSuite({
                 ? [[r.peakX, "Peak"]]
                 : [
                     [r.peakX, "Peak"],
-                    [r.onsetX, "Onset"],
-                  ];
+                [r.onsetX, "Onset"],
+              ];
         marks.forEach(([x, label]) => {
           if (!Number.isFinite(x)) return;
           const xx = sx(x);
