@@ -889,6 +889,7 @@ export default function LabSuite({
     [legendScale, setLegendScale] = useState(100),
     [showLegend, setShowLegend] = useState(true),
     [showYTicks, setShowYTicks] = useState(true),
+    [showYTickMarks, setShowYTickMarks] = useState(true),
     [normalize3dY, setNormalize3dY] = useState(true),
     [yStretch3d, setYStretch3d] = useState(100),
     [panelColumns, setPanelColumns] = useState(1),
@@ -2494,10 +2495,12 @@ export default function LabSuite({
     )
       ys.forEach((yv) => {
         const yy = sy(yv);
-        g.beginPath();
-        g.moveTo(L - 12, yy);
-        g.lineTo(L, yy);
-        g.stroke();
+        if (showYTickMarks) {
+          g.beginPath();
+          g.moveTo(L - 12, yy);
+          g.lineTo(L, yy);
+          g.stroke();
+        }
         g.textAlign = "right";
         g.textBaseline = "middle";
         if (showYTicks)
@@ -2608,10 +2611,12 @@ export default function LabSuite({
         g.font = `${tickFontPx}px ${font}`;
         localTicks.forEach((yv) => {
           const yy = lpy(yv);
-          g.beginPath();
-          g.moveTo(ix0 - 7, yy);
-          g.lineTo(ix0, yy);
-          g.stroke();
+          if (showYTickMarks) {
+            g.beginPath();
+            g.moveTo(ix0 - 7, yy);
+            g.lineTo(ix0, yy);
+            g.stroke();
+          }
           if (showYTicks) {
             g.fillStyle = "#000";
             g.textAlign = "right";
@@ -3011,17 +3016,21 @@ export default function LabSuite({
         g.textBaseline = "top";
         g.fillText(bodeAutoLog ? axisText(xv) : axisText(xv), xx, T + ph + 13);
       });
-      if (showYTicks)
+      if (showYTicks || showYTickMarks)
         ys.forEach((yv) => {
           const fy = (yv - y0) / (y1 - y0 || 1),
             yy = T + ph - fy * ridgeH3;
-          g.beginPath();
-          g.moveTo(L - 8, yy);
-          g.lineTo(L, yy);
-          g.stroke();
-          g.textAlign = "right";
-          g.textBaseline = "middle";
-          g.fillText(axisText(yv), L - 12, yy);
+          if (showYTickMarks) {
+            g.beginPath();
+            g.moveTo(L - 8, yy);
+            g.lineTo(L, yy);
+            g.stroke();
+          }
+          if (showYTicks) {
+            g.textAlign = "right";
+            g.textBaseline = "middle";
+            g.fillText(axisText(yv), L - 12, yy);
+          }
         });
       g.fillStyle = "#000";
       g.font = `700 ${(title * W) / 900}px ${font}`;
@@ -3257,6 +3266,7 @@ export default function LabSuite({
     legendY,
     legendScale,
     showYTicks,
+    showYTickMarks,
     normalize3dY,
     normalizeStackedY,
     yStretch3d,
@@ -5263,6 +5273,14 @@ export default function LabSuite({
                 />{" "}
                 显示 Y 轴刻度数字
               </label>
+              <label className="inline-check">
+                <input
+                  type="checkbox"
+                  checked={showYTickMarks}
+                  onChange={(e) => setShowYTickMarks(e.target.checked)}
+                />{" "}
+                显示 Y 轴短刻度线
+              </label>
               {chartStyle === "panel" && (
                 <label>
                   每行面板数
@@ -5843,24 +5861,23 @@ export default function LabSuite({
                     <strong>图内标签上下位置</strong>
                     <label>
                       全部标签
-                      <input
-                        type="range"
-                        min="-100"
-                        max="100"
-                        step="1"
+                      <select
                         value={inlineLabelY}
                         onChange={(e) => setInlineLabelY(+e.target.value)}
-                      />
-                      <span>{inlineLabelY > 0 ? "+" : ""}{inlineLabelY}px</span>
+                      >
+                        <option value="-80">上移 80 px</option>
+                        <option value="-40">上移 40 px</option>
+                        <option value="-20">上移 20 px</option>
+                        <option value="0">默认位置</option>
+                        <option value="20">下移 20 px</option>
+                        <option value="40">下移 40 px</option>
+                        <option value="80">下移 80 px</option>
+                      </select>
                     </label>
                     {plotSeries.map((a) => (
                       <label key={"inline:" + a.name}>
                         <span style={{ color: a.color }}>{a.name}</span>
-                        <input
-                          type="range"
-                          min="-80"
-                          max="80"
-                          step="1"
+                        <select
                           value={inlineLabelOffsets[a.name] || 0}
                           onChange={(e) =>
                             setInlineLabelOffsets((v) => ({
@@ -5868,8 +5885,15 @@ export default function LabSuite({
                               [a.name]: +e.target.value,
                             }))
                           }
-                        />
-                        <span>{(inlineLabelOffsets[a.name] || 0) > 0 ? "+" : ""}{inlineLabelOffsets[a.name] || 0}px</span>
+                        >
+                          <option value="-80">上移 80 px</option>
+                          <option value="-40">上移 40 px</option>
+                          <option value="-20">上移 20 px</option>
+                          <option value="0">不单独调整</option>
+                          <option value="20">下移 20 px</option>
+                          <option value="40">下移 40 px</option>
+                          <option value="80">下移 80 px</option>
+                        </select>
                       </label>
                     ))}
                     <button
