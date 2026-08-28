@@ -941,9 +941,10 @@ export default function LabSuite({
     [assistClean, setAssistClean] = useState(false),
     [outlierSigma, setOutlierSigma] = useState(4.5),
     [cleanWindow, setCleanWindow] = useState(7),
-    [spectrumSmoothing, setSpectrumSmoothing] = useState(true),
+    [spectrumSmoothing, setSpectrumSmoothing] = useState(false),
     [spectrumSmoothWindow, setSpectrumSmoothWindow] = useState(7),
     [peakSnr, setPeakSnr] = useState(4),
+    [normalizeStackedY, setNormalizeStackedY] = useState(true),
     [reactionSystem, setReactionSystem] = useState("general"),
     [readPoint, setReadPoint] = useState<{
       series: string;
@@ -2147,8 +2148,16 @@ export default function LabSuite({
               : "auto",
             maxPeaks: 20,
             minSnr: peakSnr,
-            minDistance: raw.length>2 ? Math.abs(raw.at(-1)![0]-raw[0][0])/Math.max(1,raw.length-1)*(mode==="xrd"?3:5) : undefined,
-            smoothingWindow: spectrumSmoothing ? spectrumSmoothWindow : 3,
+            minDistance: raw.length>2
+              ? Math.max(
+                  Math.abs(raw.at(-1)![0]-raw[0][0]) /
+                    Math.max(1,raw.length-1) * (mode==="xrd"?5:5),
+                  mode === "xrd" ? 0.12 : 0,
+                )
+              : undefined,
+            // rangedSeries already contains the requested SG smoothing. A
+            // 3-point quadratic pass is identity and avoids shifting an apex twice.
+            smoothingWindow: 3,
           }),
           detectedPeaks = peakDetection.peaks,
           win = Math.max(
@@ -2542,14 +2551,17 @@ export default function LabSuite({
         localMin = localVals.length ? Math.min(...localVals) : y0,
         localMax = localVals.length ? Math.max(...localVals) : y1,
         localPad = (localMax - localMin) * 0.04 || 1,
+        normalizeLayer =
+          (chartStyle === "stacked" && normalizeStackedY) ||
+          (is3d && normalize3dY),
         xoff = is3d ? level * depthX : 0,
         base = wf ? T + ph - level * depthY : sy(y0 <= 0 && y1 >= 0 ? 0 : y0),
         px = (v: number) => (is3d ? L + (sx(v) - L) * 0.84 + xoff : sx(v)),
         py = (v: number) =>
           wf
             ? base -
-              ((v - (is3d && normalize3dY ? localMin - localPad : y0)) /
-                ((is3d && normalize3dY
+              ((v - (normalizeLayer ? localMin - localPad : y0)) /
+                ((normalizeLayer
                   ? localMax + localPad - (localMin - localPad)
                   : y1 - y0) || 1)) *
                 ridgeH
@@ -3190,6 +3202,7 @@ export default function LabSuite({
     legendScale,
     showYTicks,
     normalize3dY,
+    normalizeStackedY,
     yStretch3d,
     panelColumns,
     stackSpacing,
@@ -5203,6 +5216,16 @@ export default function LabSuite({
                     <option value="2">2（期刊对照，推荐）</option>
                     <option value="3">3（宽画布）</option>
                   </select>
+                </label>
+              )}
+              {chartStyle === "stacked" && (
+                <label className="inline-check">
+                  <input
+                    type="checkbox"
+                    checked={normalizeStackedY}
+                    onChange={(e) => setNormalizeStackedY(e.target.checked)}
+                  />{" "}
+                  各曲线独立归一化后错位
                 </label>
               )}
               {["waterfall", "waterfallFill"].includes(chartStyle) && (

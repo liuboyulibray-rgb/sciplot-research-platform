@@ -39,7 +39,9 @@ export function smoothSpectrum(input: SpectrumPoint[], window = 7): SpectrumPoin
   const points=[...input].filter(p=>p.every(Number.isFinite)).sort((a,b)=>a[0]-b[0]);
   if(points.length<5||window<3)return points;
   const w=Math.min(points.length%2?points.length:points.length-1,Math.max(3,Math.round(window)|1)),m=Math.floor(w/2),den=(2*m+1)*(4*m*m+4*m-3);
-  return points.map(([x],i)=>[x,Array.from({length:w},(_,k)=>{const j=k-m,weight=(3*(3*m*m+3*m-1)-5*(2*m+1)*j*j)/den,index=Math.max(0,Math.min(points.length-1,i+j));return weight*points[index][1]}).reduce((a,b)=>a+b,0)] as SpectrumPoint);
+  // Quadratic Savitzky–Golay convolution. The j² coefficient is 15;
+  // using a window-dependent coefficient breaks unit gain and can invert peaks.
+  return points.map(([x],i)=>[x,Array.from({length:w},(_,k)=>{const j=k-m,weight=(3*(3*m*m+3*m-1)-15*j*j)/den,index=Math.max(0,Math.min(points.length-1,i+j));return weight*points[index][1]}).reduce((a,b)=>a+b,0)] as SpectrumPoint);
 }
 const interpolate = (a: SpectrumPoint, b: SpectrumPoint, y: number) =>
   a[0] + ((y - a[1]) * (b[0] - a[0])) / (b[1] - a[1] || 1e-30);
@@ -121,10 +123,14 @@ export function detectSpectrumPeaks(
       )
     )
       selected.push(q);
-  selected.sort((a, b) => a.i - b.i);
-  const peaks = selected.slice(0, options.maxPeaks ?? 30).map((q, k) => {
-    const prev = selected[k - 1]?.i ?? 0,
-      next = selected[k + 1]?.i ?? points.length - 1,
+  // Keep the strongest candidates first, then order only that retained set by X.
+  // Sorting all candidates by X before slicing incorrectly favored early noise.
+  const retained = selected
+    .slice(0, options.maxPeaks ?? 30)
+    .sort((a, b) => a.i - b.i);
+  const peaks = retained.map((q, k) => {
+    const prev = retained[k - 1]?.i ?? 0,
+      next = retained[k + 1]?.i ?? points.length - 1,
       threshold = Math.max(noise * 1.5, q.v * 0.02);
     let li = q.i,
       ri = q.i;
