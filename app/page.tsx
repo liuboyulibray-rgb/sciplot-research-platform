@@ -175,6 +175,7 @@ export default function Page() {
     [xFactor, setXFactor] = useState(1),
     [yFactor, setYFactor] = useState(1),
     [status, setStatus] = useState("上传 LabSolutions 导出的 TXT 文件开始绘图");
+  useEffect(()=>{const switchWorkspace=(e:Event)=>{if(String((e as CustomEvent).detail||"")!=="hplc")setShowHplc(false)};globalThis.addEventListener("sciplot-open",switchWorkspace);return()=>globalThis.removeEventListener("sciplot-open",switchWorkspace)},[]);
   const canvas = useRef<HTMLCanvasElement>(null),
     hits = useRef<{ id: string; x: number; y: number; w: number; h: number }[]>(
       [],
@@ -521,21 +522,20 @@ export default function Page() {
           </details>
         </section>
       )}
-      {!showHplc && <LabSuite onSelectHplc={() => setShowHplc(true)} />}{" "}
+      <div className={showHplc?"suite-host hidden-workspace":"suite-host"}><LabSuite onSelectHplc={() => setShowHplc(true)} /></div>{" "}
       {showHplc && (
         <section id="quick-hplc" className="quick-hplc">
-          <div className="quick-page-nav">
-            <button
-              onClick={() => {
-                setShowHplc(false);
-                setTraces([]);
-                globalThis.scrollTo({ top: 0, left: 0, behavior: "smooth" });
-              }}
-            >
-              &larr; 返回分析方法
-            </button>
-          </div>
           <div className="quick-heading">
+            <div className="quick-page-nav">
+              <button
+                onClick={() => {
+                  setShowHplc(false);
+                  globalThis.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+                }}
+              >
+                &larr; 返回分析方法
+              </button>
+            </div>
             <p className="eyebrow">HPLC CHROMATOGRAM</p>
             <h2>
               {

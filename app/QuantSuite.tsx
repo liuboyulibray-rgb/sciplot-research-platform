@@ -1240,7 +1240,7 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
   return (
     <div className="quant-suite">
       <div className="page-title">
-        <button onClick={onBack}>&larr; Methods</button>
+        <button aria-label="返回分析方法" onClick={onBack}>←</button>
         <div>
           <strong>HPLC quantitative analysis</strong>
           <span>

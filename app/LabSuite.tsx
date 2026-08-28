@@ -765,7 +765,8 @@ export default function LabSuite({
       MODES.map((m) => m[0]),
     ),
     [homeClock, setHomeClock] = useState(""),
-    [homeFilter,setHomeFilter]=useState("common");
+    [homeFilter,setHomeFilter]=useState("common"),
+    [categoryLanding,setCategoryLanding]=useState(false);
   useEffect(() => {
     try {
       const saved = JSON.parse(
@@ -822,11 +823,11 @@ export default function LabSuite({
   }, [step, mode]);
   useEffect(()=>{
     const open=(value:string)=>{
-      if(value==="home"){setStep(1);return}
+      if(value==="home"){setCategoryLanding(false);setHomeFilter("common");setStep(1);return}
       if(value==="settings"){setStep(4);return}
-      if(value.startsWith("category:")){const group=value.slice(9);if(MODE_GROUPS[group]){setHomeFilter(group);setStep(1)}return}
+      if(value.startsWith("category:")){const group=value.slice(9);if(MODE_GROUPS[group]){setHomeFilter(group);setCategoryLanding(true);setStep(1)}return}
       if(value==="hplc"){onSelectHplc?.();return}
-      if(MODES.some(m=>m[0]===value)){setMode(value);setStep(2);setData(null);setReference(null);setReady(false)}
+      if(MODES.some(m=>m[0]===value)){setMode(value);setCategoryLanding(false);setStep(2)}
     };
     const listener=(e:Event)=>open(String((e as CustomEvent).detail||""));
     globalThis.addEventListener("sciplot-open",listener);
@@ -3771,14 +3772,14 @@ export default function LabSuite({
       </div>
       {step === 1 && (
         <>
-          <section className="dashboard-welcome"><div><h3>科研概览</h3><p>选择分析方法，导入数据并完成计算、绘图与导出。</p></div><div className="dashboard-time"><strong>{homeClock}</strong><span>所有数据均在本地浏览器中处理</span></div></section>
+          {categoryLanding ? <section className={`category-landing category-${homeFilter}`}><div><span>SCIENTIFIC ANALYSIS CENTER</span><h2>{homeFilter==="spectrum"?"光谱与 XRD 分析":homeFilter==="electro"?"电化学分析":homeFilter==="chrom"?"定量与标准曲线":"科研计算工具"}</h2><p>{homeFilter==="spectrum"?"从衍射峰、能谱到吸收谱，集中完成匹配、校正与结构解读。":homeFilter==="electro"?"覆盖伏安、极化、阻抗与时间响应，快速进入对应实验分析流程。":homeFilter==="chrom"?"完成色谱定量、标准曲线、转化率与法拉第效率计算。":"选择适合当前数据的科研计算工具。"}</p></div><aside><strong>{MODE_GROUPS[homeFilter]?.length||0} 个方法</strong><span>选择下方方法开始导入数据</span></aside></section> : <><section className="dashboard-welcome"><div><h3>科研概览</h3><p>选择分析方法，导入数据并完成计算、绘图与导出。</p></div><div className="dashboard-time"><strong>{homeClock}</strong><span>所有数据均在本地浏览器中处理</span></div></section>
           <div className="overview-layout">
             <section className="dashboard-stats">
-              {[["26","分析方法","覆盖常用科研场景","#3478f6","4,28 18,21 31,25 44,13 58,20 71,10 86,15 100,6"],["100%","本地处理","原始数据不离开浏览器","#18a875","4,25 18,27 31,18 44,22 58,12 71,17 86,8 100,13"],["3×","高清导出","PNG / CSV / TXT","#8b5cf6","4,29 18,20 31,24 44,17 58,22 71,12 86,16 100,7"],["XY","交互读数","坐标、标线与文本编辑","#f59e0b","4,27 18,17 31,25 44,14 58,20 71,9 86,13 100,5"]].map(([value,label,detail,color,points])=><button key={label} style={{"--metric-color":color} as CSSProperties} onClick={()=>{if(label==="分析方法")setHomeFilter("all");else if(label==="本地处理")setMode("hplc");else setMode("general");if(label!=="分析方法")setStep(2)}}><div className="metric-head"><span>{label}</span><i>↗</i></div><strong>{value}</strong><small>{detail}</small><svg viewBox="0 0 104 34" aria-hidden="true"><polyline points={points}/></svg></button>)}
+              {[["CSV · TXT · RAW","数据导入","自动识别列与实验数据","#3478f6"],["峰识别与拟合","智能分析","基线、积分、匹配与结果建议","#18a875"],["PNG · CSV · TXT","结果导出","适合绘图、复核与数据归档","#8b5cf6"],["标线 · 文本 · XY","图谱编辑","读数、拖动、曲线偏移与标注","#f59e0b"]].map(([value,label,detail,color])=><button key={label} style={{"--metric-color":color} as CSSProperties} onClick={()=>{if(label==="智能分析")setHomeFilter("all");else {setMode(label==="数据导入"?"hplc":"general");setStep(2)}}}><div className="metric-head"><span>{label}</span><i>↗</i></div><strong>{value}</strong><small>{detail}</small></button>)}
             </section>
             <aside className="quick-panel"><header><strong>快捷入口</strong><span>常用</span></header>{[["HPLC 色谱分析","hplc","#3478f6"],["XRD 峰匹配","xrd","#8b5cf6"],["循环伏安分析","cv","#18a875"],["标准曲线","calibration","#f59e0b"]].map(([label,id,color])=><button key={id} onClick={()=>{if(id==="hplc"){onSelectHplc?.();return}setMode(id);setStep(2);setData(null);setReference(null);setReady(false)}}><i style={{background:color}}><MethodGlyph id={id}/></i><span>{label}</span><b>›</b></button>)}</aside>
-          </div>
-          <div className="method-section-head"><div><span>ANALYSIS MODULES</span><h3>{homeFilter==="common"?"常用分析":"选择分析方法"}</h3></div><div className="method-filters">{[["common","常用"],["chrom","HPLC / 定量"],["spectrum","光谱 / XRD"],["electro","电化学"],["calculation","计算工具"],["all","全部"]].map(([id,label])=><button key={id} className={homeFilter===id?"active":""} onClick={()=>setHomeFilter(id)}>{label}</button>)}</div></div>
+          </div></>}
+          <div className="method-section-head"><div><span>ANALYSIS MODULES</span><h3>{categoryLanding?"选择该分类的分析方法":homeFilter==="common"?"常用分析":"选择分析方法"}</h3></div>{!categoryLanding&&<div className="method-filters">{[["common","常用"],["chrom","HPLC / 定量"],["spectrum","光谱 / XRD"],["electro","电化学"],["calculation","计算工具"],["all","全部"]].map(([id,label])=><button key={id} className={homeFilter===id?"active":""} onClick={()=>{setCategoryLanding(false);setHomeFilter(id)}}>{label}</button>)}</div>}</div>
           <div className="method-grid redesigned-grid">
             {orderedModes.filter(([id])=>MODE_GROUPS[homeFilter]?.includes(id)).map(([id, name, desc]) => {
               const zh = HOME_ZH[id];
@@ -3824,7 +3825,7 @@ export default function LabSuite({
       {step === 4 && (
         <div className="settings-page">
           <div className="page-title">
-            <button onClick={() => setStep(1)}>&larr; 返回首页</button>
+            <button aria-label="返回首页" onClick={() => setStep(1)}>←</button>
             <div>
               <strong>平台设置</strong>
               <span>语言、方法顺序与帮助入口</span>
@@ -3909,7 +3910,7 @@ export default function LabSuite({
       {step === 2 && (
         <div className="data-page">
           <div className="page-title">
-            <button onClick={() => setStep(1)}>&larr; Back</button>
+            <button aria-label="返回分析方法" onClick={() => setStep(1)}>←</button>
             <div>
               <strong>{MODES.find((m) => m[0] === mode)?.[1]}</strong>
               <span>Import or enter data</span>
@@ -5199,7 +5200,7 @@ export default function LabSuite({
       {step === 3 && (
         <div className="plot-page">
           <div className="page-title">
-            <button onClick={() => setStep(2)}>&larr; Data</button>
+            <button aria-label="返回数据导入" onClick={() => setStep(2)}>←</button>
             <div>
               <strong>Plot preview</strong>
               <span>{MODES.find((m) => m[0] === mode)?.[1]}</span>
