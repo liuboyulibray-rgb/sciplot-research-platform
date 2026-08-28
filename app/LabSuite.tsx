@@ -878,6 +878,8 @@ export default function LabSuite({
     [legendNames, setLegendNames] = useState<Record<string, string>>({}),
     [legendLabelHidden, setLegendLabelHidden] = useState<string[]>([]),
     [showInlineLabels, setShowInlineLabels] = useState(false),
+    [inlineLabelY, setInlineLabelY] = useState(0),
+    [inlineLabelOffsets, setInlineLabelOffsets] = useState<Record<string, number>>({}),
     [chartStyle, setChartStyle] = useState("line"),
     [journalTemplate, setJournalTemplate] = useState("default"),
     [size, setSize] = useState("1200x900"),
@@ -2631,11 +2633,21 @@ export default function LabSuite({
         g.stroke();
         g.restore();
         g.fillStyle = s.color;
-        g.font = `700 ${Math.max(12, (tick * W) / 1000)}px ${font}`;
+        const panelLabelFont = Math.max(12, (tick * W) / 1000),
+          panelLabelShift =
+            inlineLabelY + (inlineLabelOffsets[s.sourceName || s.name] || 0);
+        g.font = `700 ${panelLabelFont}px ${font}`;
         g.textAlign = "right";
         g.textBaseline = "top";
         if (showInlineLabels && labelVisible(s))
-          g.fillText(s.name, ix1 - 4, cy + 4);
+          g.fillText(
+            s.name,
+            ix1 - 4,
+            Math.max(
+              cy + 4,
+              Math.min(cy + ch - panelLabelFont - 4, cy + 4 + panelLabelShift),
+            ),
+          );
         return;
       }
       if (mode === "xrd" && s.name === "PDF reference") {
@@ -2697,7 +2709,14 @@ export default function LabSuite({
         );
         g.stroke();
         g.fillStyle = s.color;
-        g.font = `700 ${Math.max(12, (tick * W) / 1050)}px ${font}`;
+        const inlineFont = Math.max(12, (tick * W) / 1050),
+          inlineShift =
+            inlineLabelY + (inlineLabelOffsets[s.sourceName || s.name] || 0),
+          inlineY = Math.max(
+            T + inlineFont / 2 + 4,
+            Math.min(T + ph - inlineFont / 2 - 4, base + inlineShift),
+          );
+        g.font = `700 ${inlineFont}px ${font}`;
         g.textAlign = "left";
         g.textBaseline = "middle";
         if (showInlineLabels && labelVisible(s))
@@ -2711,7 +2730,7 @@ export default function LabSuite({
                   : s.p[s.p.length - 1]?.[0] || x1,
               ) + 8,
             ),
-            base,
+            inlineY,
           );
       } else {
         if (chartStyle === "area") {
@@ -3265,6 +3284,8 @@ export default function LabSuite({
     legendNames,
     legendLabelHidden,
     showInlineLabels,
+    inlineLabelY,
+    inlineLabelOffsets,
     readingAnalysis,
     showAnalysisMarks,
   ]);
@@ -5817,6 +5838,51 @@ export default function LabSuite({
                   />{" "}
                   显示图内曲线标签
                 </label>
+                {showInlineLabels && (
+                  <div className="legend-name-editor">
+                    <strong>图内标签上下位置</strong>
+                    <label>
+                      全部标签
+                      <input
+                        type="range"
+                        min="-100"
+                        max="100"
+                        step="1"
+                        value={inlineLabelY}
+                        onChange={(e) => setInlineLabelY(+e.target.value)}
+                      />
+                      <span>{inlineLabelY > 0 ? "+" : ""}{inlineLabelY}px</span>
+                    </label>
+                    {plotSeries.map((a) => (
+                      <label key={"inline:" + a.name}>
+                        <span style={{ color: a.color }}>{a.name}</span>
+                        <input
+                          type="range"
+                          min="-80"
+                          max="80"
+                          step="1"
+                          value={inlineLabelOffsets[a.name] || 0}
+                          onChange={(e) =>
+                            setInlineLabelOffsets((v) => ({
+                              ...v,
+                              [a.name]: +e.target.value,
+                            }))
+                          }
+                        />
+                        <span>{(inlineLabelOffsets[a.name] || 0) > 0 ? "+" : ""}{inlineLabelOffsets[a.name] || 0}px</span>
+                      </label>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInlineLabelY(0);
+                        setInlineLabelOffsets({});
+                      }}
+                    >
+                      重置标签位置
+                    </button>
+                  </div>
+                )}
                 <label className="legend-toggle">
                   <input
                     type="checkbox"
