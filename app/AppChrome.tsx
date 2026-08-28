@@ -1,6 +1,6 @@
 "use client";
 import {FormEvent,useEffect,useMemo,useState} from "react";
-const methodNav=[{icon:"⌁",label:"HPLC 色谱",mode:"hplc"},{icon:"◇",label:"光谱与 XRD",mode:"category:spectrum"},{icon:"⌁",label:"电化学分析",mode:"category:electro"},{icon:"▦",label:"定量与标曲",mode:"category:chrom"},{icon:"◎",label:"通用绘图",mode:"general"}];
+const methodNav=[{icon:"H",label:"HPLC 色谱",mode:"hplc"},{icon:"X",label:"光谱与 XRD",mode:"category:spectrum"},{icon:"E",label:"电化学分析",mode:"category:electro"},{icon:"Q",label:"定量与标曲",mode:"category:chrom"},{icon:"XY",label:"通用绘图",mode:"general"}];
 const searchItems=[["HPLC 色谱","hplc"],["XRD / PDF 卡片","xrd"],["XPS 光电子能谱","xps"],["XAS / XANES / EXAFS","xas"],["循环伏安 CV","cv"],["线性扫描 LSV","lsv"],["Tafel 分析","tafel"],["HPLC 定量","quant"],["校准曲线","calibration"],["拉曼光谱","raman"],["红外 FTIR","ftir"],["紫外 UV-Vis","uvvis"],["通用绘图","general"]];
 export default function AppChrome({children}:{children:React.ReactNode}){
  const [open,setOpen]=useState(false),[path,setPath]=useState("/"),[query,setQuery]=useState(""),[notice,setNotice]=useState(false),[profile,setProfile]=useState(false);
