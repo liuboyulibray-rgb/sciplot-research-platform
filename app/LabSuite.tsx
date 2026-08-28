@@ -16,6 +16,7 @@ import { METHOD_INFO, REFERENCE_INFO } from "./methodInfo";
 import { detectSpectrumPeaks, smoothSpectrum } from "./spectralPeaks";
 type P = [number, number];
 type Note = { id: number; text: string; x: number; y: number; show: boolean };
+type MarkerLine = { id:number; axis:"x"|"y"; value:number; style:"solid"|"dashed"|"dotted"; color:string; label:string };
 type MetaItem = { label: string; value: string };
 type T = { headers: string[]; rows: number[][] };
 type Dataset = T & { name: string; meta?: MetaItem[] };
@@ -880,6 +881,8 @@ export default function LabSuite({
     [showInlineLabels, setShowInlineLabels] = useState(false),
     [inlineLabelY, setInlineLabelY] = useState(0),
     [inlineLabelOffsets, setInlineLabelOffsets] = useState<Record<string, number>>({}),
+    [seriesYOffsets,setSeriesYOffsets]=useState<Record<string,number>>({}),
+    [moveSeries,setMoveSeries]=useState(""),
     [chartStyle, setChartStyle] = useState("line"),
     [journalTemplate, setJournalTemplate] = useState("default"),
     [size, setSize] = useState("1200x900"),
@@ -920,6 +923,12 @@ export default function LabSuite({
     [yMax, setYMax] = useState(""),
     [xTickStep, setXTickStep] = useState(""),
     [yTickStep, setYTickStep] = useState(""),
+    [markerLines,setMarkerLines]=useState<MarkerLine[]>([]),
+    [markerAxis,setMarkerAxis]=useState<"x"|"y">("x"),
+    [markerValue,setMarkerValue]=useState(""),
+    [markerStyle,setMarkerStyle]=useState<MarkerLine["style"]>("dashed"),
+    [markerColor,setMarkerColor]=useState("#d97706"),
+    [markerLabel,setMarkerLabel]=useState(""),
     [sourceRef, setSourceRef] = useState("hghgo"),
     [targetRef, setTargetRef] = useState("rhe"),
     [ph, setPh] = useState(14),
@@ -986,6 +995,7 @@ export default function LabSuite({
       null,
     ),
     legendDrag = useRef(false),
+    curveDrag=useRef<{y:number;offset:number}|null>(null),
     points = useMemo<P[]>(
       () => data?.rows.map((r) => [r[xCol], r[yCol]]) || [],
       [data, xCol, yCol],
@@ -2065,7 +2075,8 @@ export default function LabSuite({
           }),
           cleanedRaw = assistClean ? raw.filter((_, j) => !flags[j].bad) : raw,
           spectrumMode = ["hplc","xrd","xps","raman","ftir","uvvis","nmr1d","thermal","general"].includes(mode),
-          processed = spectrumMode && spectrumSmoothing ? smoothSpectrum(cleanedRaw, spectrumSmoothWindow) : cleanedRaw,
+          processed0 = spectrumMode && spectrumSmoothing ? smoothSpectrum(cleanedRaw, spectrumSmoothWindow) : cleanedRaw,
+          processed=processed0.map(p=>[p[0],p[1]+(seriesYOffsets[a.name]||0)] as P),
           scaled = {
             ...a,
             name: legendNames[k]?.trim() || a.name,
@@ -2118,7 +2129,7 @@ export default function LabSuite({
     return reverseSeries ? [...sorted].reverse() : sorted;
   }, [
     plotSeries,
-    seriesRanges,
+    seriesRanges,seriesYOffsets,
     legendNames,
     quickHidden,
     xFactor,
@@ -2812,6 +2823,10 @@ export default function LabSuite({
       }
     });
     g.restore();
+    if(markerLines.length&&!["waterfall","waterfallFill","panel"].includes(chartStyle)){
+      g.save();g.lineWidth=Math.max(1.2,frame*.48);g.font=`700 ${Math.max(11,(tick*W)/1080)}px ${font}`;
+      markerLines.forEach(m=>{const pos=m.axis==="x"?sx(m.value):sy(m.value);if(!Number.isFinite(pos))return;if(m.axis==="x"&&(pos<L||pos>L+pw)||m.axis==="y"&&(pos<T||pos>T+ph))return;g.setLineDash(m.style==="dashed"?[9,6]:m.style==="dotted"?[2,5]:[]);g.strokeStyle=m.color;g.fillStyle=m.color;g.beginPath();if(m.axis==="x"){g.moveTo(pos,T);g.lineTo(pos,T+ph)}else{g.moveTo(L,pos);g.lineTo(L+pw,pos)}g.stroke();g.setLineDash([]);g.textAlign=m.axis==="x"?"left":"right";g.textBaseline="top";const label=m.label.trim()||`${m.axis.toUpperCase()} = ${axisText(m.value)}`;g.fillText(label,m.axis==="x"?Math.min(pos+5,L+pw-150):L+pw-5,m.axis==="x"?T+ph-22:Math.max(T+4,pos+4))});g.restore();
+    }
     if (
       showAnalysisMarks &&
       !["waterfall", "waterfallFill", "panel"].includes(chartStyle)
@@ -3298,6 +3313,7 @@ export default function LabSuite({
     inlineLabelOffsets,
     readingAnalysis,
     showAnalysisMarks,
+    markerLines,
   ]);
   const resultCsv = useMemo(() => {
     if (mode === "eqcm")
@@ -3512,6 +3528,7 @@ export default function LabSuite({
   function plotDown(e: ReactPointerEvent<HTMLCanvasElement>) {
     const p = canvasXY(e),
       h = legendHit.current;
+    if(moveSeries){curveDrag.current={y:p.y,offset:seriesYOffsets[moveSeries]||0};e.currentTarget.setPointerCapture(e.pointerId);return}
     if (
       showLegend &&
       h &&
@@ -3531,6 +3548,7 @@ export default function LabSuite({
     }
   }
   function plotMove(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if(curveDrag.current&&moveSeries){const p=canvasXY(e),m=plotMap.current;if(m)setSeriesYOffsets(v=>({...v,[moveSeries]:curveDrag.current!.offset-(p.y-curveDrag.current!.y)/m.ph*(m.y1-m.y0)}));return}
     if (legendDrag.current) {
       const p = canvasXY(e),
         m = plotMap.current,
@@ -3555,6 +3573,7 @@ export default function LabSuite({
     }
   }
   function plotUp(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if(curveDrag.current){curveDrag.current=null;return}
     if (legendDrag.current) {
       legendDrag.current = false;
       return;
@@ -6170,6 +6189,7 @@ export default function LabSuite({
               </div>
               {rangedSeries.length ? (
                 <>
+                  <div className="curve-move-toolbar"><label>拖动曲线<select value={moveSeries} onChange={e=>setMoveSeries(e.target.value)}><option value="">关闭（画布拖拽用于缩放）</option>{plotSeries.map(s=><option key={s.name} value={s.name}>{s.name}</option>)}</select></label>{moveSeries&&<><span>在画布上上下拖动所选曲线；文本标注也可直接拖动。</span><button type="button" onClick={()=>setSeriesYOffsets(v=>({...v,[moveSeries]:0}))}>重置此曲线</button></>}</div>
                   <canvas
                     ref={canvas}
                     onDoubleClick={resetZoom}
@@ -6210,6 +6230,11 @@ export default function LabSuite({
                         图上显示标记线
                       </label>
                     </div>
+                    <section className="marker-editor">
+                      <header><strong>自定义标记线</strong><span>适用于 XRD 及全部二维曲线，导出图片会保留。</span></header>
+                      <div className="marker-inputs"><label>方向<select value={markerAxis} onChange={e=>setMarkerAxis(e.target.value as "x"|"y")}><option value="x">纵线（X）</option><option value="y">横线（Y）</option></select></label><label>{markerAxis.toUpperCase()} 读数<input type="number" step="any" value={markerValue} onChange={e=>setMarkerValue(e.target.value)} placeholder="输入坐标"/></label><label>线型<select value={markerStyle} onChange={e=>setMarkerStyle(e.target.value as MarkerLine["style"])}><option value="solid">实线</option><option value="dashed">虚线</option><option value="dotted">点线</option></select></label><label>颜色<input type="color" value={markerColor} onChange={e=>setMarkerColor(e.target.value)}/></label><label>标签<input value={markerLabel} onChange={e=>setMarkerLabel(e.target.value)} placeholder="可选"/></label><button type="button" onClick={()=>{const value=Number(markerValue);if(!Number.isFinite(value))return;setMarkerLines(v=>[...v,{id:Date.now(),axis:markerAxis,value,style:markerStyle,color:markerColor,label:markerLabel}]);setMarkerValue("");setMarkerLabel("")}}>插入标记线</button></div>
+                      {!!markerLines.length&&<div className="marker-list">{markerLines.map(m=><article key={m.id}><i style={{background:m.color}}/><span>{m.axis==="x"?"纵线 X":"横线 Y"} = {m.value} · {m.style==="solid"?"实线":m.style==="dashed"?"虚线":"点线"}{m.label?` · ${m.label}`:""}</span><button type="button" onClick={()=>setMarkerLines(v=>v.filter(x=>x.id!==m.id))}>删除</button></article>)}</div>}
+                    </section>
                     <div className="assist-qc">
                       <label className="inline-check">
                         <input
