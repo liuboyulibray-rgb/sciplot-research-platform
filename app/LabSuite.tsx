@@ -821,6 +821,7 @@ export default function LabSuite({
     const open=(value:string)=>{
       if(value==="home"){setStep(1);return}
       if(value==="settings"){setStep(4);return}
+      if(value.startsWith("category:")){const group=value.slice(9);if(MODE_GROUPS[group]){setHomeFilter(group);setStep(1)}return}
       if(value==="hplc"){onSelectHplc?.();return}
       if(MODES.some(m=>m[0]===value)){setMode(value);setStep(2);setData(null);setReference(null);setReady(false)}
     };
@@ -3767,7 +3768,7 @@ export default function LabSuite({
       </div>
       {step === 1 && (
         <>
-          <section className="dashboard-welcome"><div><span className="dashboard-kicker">WELCOME BACK</span><h3>柴柴，开始今天的科研分析</h3><p>从数据导入、计算分析到科研图导出，所有流程都在同一个工作台完成。</p></div><div className="dashboard-time"><strong>{homeClock}</strong><span>{DAILY_QUOTES[new Date().getDate()%DAILY_QUOTES.length]}</span></div></section>
+          <section className="dashboard-welcome"><div><span className="dashboard-kicker">{homeFilter==="all"?"WELCOME BACK":homeFilter==="spectrum"?"SPECTROSCOPY CENTER":homeFilter==="electro"?"ELECTROCHEMISTRY CENTER":homeFilter==="chrom"?"CHROMATOGRAPHY CENTER":"CALCULATION CENTER"}</span><h3>{homeFilter==="all"?"柴柴，开始今天的科研分析":homeFilter==="spectrum"?"光谱与 XRD 分析中心":homeFilter==="electro"?"电化学分析中心":homeFilter==="chrom"?"HPLC 定量与标准曲线中心":"计算与通用工具中心"}</h3><p>{homeFilter==="all"?"从数据导入、计算分析到科研图导出，所有流程都在同一个工作台完成。":homeFilter==="spectrum"?"集中处理 XRD、XPS、XAS、NMR、Raman、FTIR、UV–Vis 与热分析数据。":homeFilter==="electro"?"集中处理 CV、LSV、CA、CP、EIS、Tafel、Cdl、EQCM 与 DEMS 数据。":homeFilter==="chrom"?"完成 HPLC 定量、标准曲线、未知样反算与多组分结果联动。":"进行反应动力学、转化率、法拉第效率和通用二维绘图。"}</p></div><div className="dashboard-time"><strong>{homeClock}</strong><span>{DAILY_QUOTES[new Date().getDate()%DAILY_QUOTES.length]}</span></div></section>
           <section className="dashboard-stats"><article><i>25</i><div><span>分析方法</span><strong>覆盖常用科研场景</strong></div></article><article><i>⌁</i><div><span>本地处理</span><strong>原始数据不离开浏览器</strong></div></article><article><i>3×</i><div><span>高清导出</span><strong>PNG / CSV / TXT</strong></div></article><button onClick={()=>{setMode("general");setStep(2)}}><i>＋</i><div><span>快速入口</span><strong>新建通用绘图</strong></div><b>→</b></button></section>
           <div className="method-section-head"><div><span>ANALYSIS MODULES</span><h3>选择分析方法</h3></div><div className="method-filters">{[["all","全部"],["chrom","HPLC / 定量"],["spectrum","光谱 / XRD"],["electro","电化学"],["calculation","计算工具"]].map(([id,label])=><button key={id} className={homeFilter===id?"active":""} onClick={()=>setHomeFilter(id)}>{label}</button>)}</div></div>
           <div className="method-grid redesigned-grid">
