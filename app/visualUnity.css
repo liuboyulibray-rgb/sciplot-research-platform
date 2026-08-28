@@ -1,0 +1,134 @@
+/* Final design-system layer: keeps every analytical workflow visually coherent. */
+:root{
+  --ink:#172b36;
+  --ink-soft:#5f737d;
+  --brand:#087d91;
+  --brand-strong:#075f72;
+  --brand-soft:#eaf6f8;
+  --canvas:#f3f6f7;
+  --surface:#fff;
+  --surface-muted:#f8fafb;
+  --line:#d9e4e8;
+  --line-strong:#c6d7dd;
+  --warning:#d98912;
+  --radius-sm:9px;
+  --radius-md:13px;
+  --radius-lg:18px;
+  --shadow-sm:0 4px 14px rgba(19,55,68,.045);
+  --shadow-md:0 10px 28px rgba(19,55,68,.075);
+}
+
+html{background:var(--canvas);scroll-behavior:smooth}
+body{background:linear-gradient(180deg,#f8fafb 0,#f2f6f7 42%,#f5f7f8 100%);color:var(--ink);font-family:Inter,"SF Pro Text","PingFang SC","Microsoft YaHei",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+main{width:min(100%,1500px);margin:0 auto;padding:24px 28px 52px}
+h1,h2,h3,strong{letter-spacing:-.012em}
+.eyebrow{color:#138da2;font-size:11px;letter-spacing:.16em;font-weight:850}
+
+button,input,select,textarea{font:inherit}
+button{transition:border-color .16s ease,background .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease}
+button:not(:disabled):active{transform:translateY(1px)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid rgba(20,154,177,.2);outline-offset:2px}
+input:not([type=checkbox]):not([type=radio]):not([type=color]),select,textarea{border:1px solid var(--line-strong)!important;border-radius:var(--radius-sm)!important;background:#fff!important;color:var(--ink)!important;box-shadow:inset 0 1px 1px rgba(24,54,65,.025)}
+input:not([type=checkbox]):not([type=radio]):not([type=color]):hover,select:hover,textarea:hover{border-color:#a9c4cd!important}
+
+/* Shared surfaces */
+.wizard,.quick-hplc,.hplc-toolbox,.platform-settings,.method-intro,.reference-info,.calibration-card,.standard-mix-card,.cv-fe-card,.hplc-toolbox,.controls,.stage,.curve-panel,.input-card,.param-card,.preview-table,.canvas-card,.plot-layout aside,.reading-assistant-below{
+  border-color:var(--line)!important;
+  border-radius:var(--radius-lg)!important;
+  background:var(--surface);
+  box-shadow:var(--shadow-sm)!important;
+}
+.wizard,.quick-hplc{overflow:hidden}
+.wizard-head,.settings-heading,.method-intro-head,.reference-head,.standard-mix-card header{
+  background:linear-gradient(125deg,#102f3d 0%,#124655 64%,#155668 100%)!important;
+}
+.wizard-head,.settings-heading{padding:25px 28px}
+.wizard-head h2,.settings-heading h3{letter-spacing:-.025em}
+
+/* Navigation and actions */
+.modebar button,.quick-page-nav button,.page-actions button,.controls button,.curve button,.settings-links a,.platform-footer button,.order-settings article button,.method-order button{
+  border:1px solid var(--line-strong)!important;
+  border-radius:var(--radius-sm)!important;
+  background:#fff!important;
+  color:#31525e!important;
+  font-weight:700;
+}
+.modebar button:hover,.quick-page-nav button:hover,.page-actions button:hover,.controls button:hover,.curve button:hover{border-color:#74adba!important;background:#f2f9fa!important;color:var(--brand-strong)!important}
+.modebar button.active,.primary,.page-actions .primary,.wizard button.primary,.standard-mix-actions button,.calibration-controls button,.reading-controls button,.export-mini,.export-bar button,.calibration-link button,.charge-batch button{
+  border-color:var(--brand)!important;
+  background:linear-gradient(180deg,#0b8ba1,#08788d)!important;
+  color:#fff!important;
+  box-shadow:0 5px 14px rgba(8,125,145,.16);
+}
+.primary:hover,.page-actions .primary:hover,.wizard button.primary:hover{background:linear-gradient(180deg,#087f94,#066d80)!important;box-shadow:0 7px 18px rgba(8,125,145,.22)}
+button:disabled{cursor:not-allowed;opacity:.46;box-shadow:none!important}
+
+/* Home method selection */
+.method-grid{gap:12px;padding:24px;background:#f5f8f9}
+.method-card{border-color:var(--line)!important;border-radius:var(--radius-md)!important;box-shadow:none}
+.method-card:hover{border-color:#74b8c5!important;box-shadow:var(--shadow-md)!important;transform:translateY(-2px)}
+.method-grid strong{color:#183b48}
+.method-grid small{color:var(--ink-soft);line-height:1.55}
+.method-grid button span{color:var(--brand);font-weight:800}
+.home-tools{padding:16px 24px;background:#eef5f7}
+
+/* HPLC quick workspace */
+.quick-hplc{padding:24px;background:transparent;box-shadow:none!important}
+.quick-heading{padding:26px 28px 18px;border:1px solid var(--line);border-bottom:0;border-radius:var(--radius-lg) var(--radius-lg) 0 0;background:linear-gradient(125deg,#fff,#f1f8f9)}
+.quick-heading h2{margin:5px 0 8px;font-size:clamp(26px,3vw,36px);color:#153844}
+.quick-heading>p:last-child{margin:0;color:var(--ink-soft);line-height:1.65}
+.hplc-upload{border:1.5px dashed #79b8c4!important;border-radius:0 0 var(--radius-lg) var(--radius-lg)!important;background:#eef8fa!important;transition:.18s ease}
+.hplc-upload:hover{border-color:var(--brand)!important;background:#e7f5f7!important}
+.status{border:1px solid var(--line);border-left:4px solid var(--brand);border-radius:var(--radius-sm);background:#fff;box-shadow:var(--shadow-sm)}
+.workspace{grid-template-columns:280px minmax(0,1fr);gap:16px;align-items:start}
+.controls{padding:19px;position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}
+.controls h2{font-size:20px}
+.controls fieldset{border-top-color:var(--line)}
+.controls legend{color:#294955}
+.controls label{color:#536a74;font-size:12px}
+.stage{padding:16px}
+.plot-head{min-height:46px;border-bottom:1px solid #e7edef}
+.stage canvas{border-radius:var(--radius-md);background:#fff;box-shadow:inset 0 0 0 1px #e6edef!important}
+.curve-panel{padding:24px}
+.curve{border-color:var(--line);border-radius:var(--radius-md);padding:14px!important;background:var(--surface-muted)}
+.curve-list{gap:9px}
+.curve-top .name{background:#fff!important}
+
+/* Dense scientific content */
+table{font-variant-numeric:tabular-nums}
+th{color:#36525d!important;background:#eff5f6!important;font-size:12px!important;font-weight:800!important}
+td,th{border-color:#e1e9ec!important}
+tbody tr:hover td{background:#f7fbfc}
+.formula,.formula-box,.result,.calibration-result,.plot-result-card,.wizard-results article,.result-emphasis{border-color:#cae1e6!important;background:#eef8fa!important}
+.note,.method-warning,.reference-note,.global-quality-gates{border-left-color:var(--warning)!important;background:#fff9ed!important}
+.workflow-steps span{border:1px solid transparent}
+.workflow-steps .active{border-color:#b4dce4;background:#e4f5f7;color:var(--brand-strong)}
+.analysis-summary{margin:14px 0 18px;border:1px solid var(--line);border-radius:var(--radius-md);background:#f8fafb;overflow:hidden}
+.analysis-summary>header{display:flex;justify-content:space-between;gap:14px;padding:14px 16px;border-bottom:1px solid var(--line);background:#eef6f8}.analysis-summary>header span{color:var(--ink-soft);font-size:12px}
+.analysis-summary article{display:grid;grid-template-columns:minmax(150px,.35fr) 1fr;gap:14px;align-items:center;padding:11px 16px;border-bottom:1px solid #e4ebee}.analysis-summary article:last-child{border-bottom:0}.analysis-summary article>div{display:flex;align-items:center;gap:8px}.analysis-summary i{width:8px;height:24px;border-radius:5px}.analysis-summary em{margin-left:auto;padding:4px 8px;border-radius:999px;font-size:11px;font-style:normal;font-weight:800}.analysis-summary .good{background:#e4f5ec;color:#156d49}.analysis-summary .review{background:#fff0d8;color:#8a5808}.analysis-summary p{margin:0;color:#516771;font-size:12px;line-height:1.55}
+
+/* Consistent spacing at the page level */
+.hplc-toolbox,.platform-settings,.calibration-card,.cv-fe-card{margin-left:0;margin-right:0}
+.hplc-toolbox{padding:22px}
+.platform-settings{margin-top:20px}
+.method-intro,.reference-info{margin-top:16px}
+.page-title{border-radius:var(--radius-md)!important;background:#fff}
+
+@media(max-width:980px){
+  main{padding:16px}
+  .controls{position:static;max-height:none}
+  .workspace{grid-template-columns:1fr}
+  .quick-hplc{padding:16px}
+}
+@media(max-width:680px){
+  main{padding:8px 8px 28px}
+  .wizard,.quick-hplc,.hplc-toolbox,.platform-settings{border-radius:14px!important}
+  .wizard-head,.settings-heading,.quick-heading{padding:20px}
+  .method-grid{padding:12px}
+  .quick-hplc{padding:10px}
+  .controls,.stage,.curve-panel{border-radius:13px!important}
+  .curve{padding:11px!important}
+  .analysis-summary article{grid-template-columns:1fr;gap:6px}
+}
+
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important}}

@@ -37,10 +37,24 @@ export function parseLabSolutions(text: string): LabSolutionsData {
 }
 
 export function integrateBaseline(points: SpectrumPoint[], left: number, right: number) {
-  const p = points.filter(([x]) => x >= left && x <= right).sort((a,b) => a[0]-b[0]);
-  if (p.length < 2 || right <= left) return { area: 0, rt: NaN };
+  const clean = points.filter(p => p.every(Number.isFinite)).sort((a,b) => a[0]-b[0]);
+  if (clean.length < 2 || right <= left) return { area: 0, rt: NaN };
+  const at = (x:number) => {
+    const j = clean.findIndex(p => p[0] >= x);
+    if (j <= 0) return clean[0][1];
+    if (j < 0) return clean.at(-1)![1];
+    const a=clean[j-1], b=clean[j], t=(x-a[0])/(b[0]-a[0]||1);
+    return a[1]+t*(b[1]-a[1]);
+  };
+  const p = [[left,at(left)],...clean.filter(([x])=>x>left&&x<right),[right,at(right)]] as SpectrumPoint[];
   const [x0,y0]=p[0],[x1,y1]=p.at(-1)!;
   const q=p.map(([x,y])=>[x,Math.max(0,y-(y0+(y1-y0)*(x-x0)/(x1-x0||1)))] as SpectrumPoint);
   let area=0; for(let i=1;i<q.length;i++) area+=(q[i][0]-q[i-1][0])*(q[i][1]+q[i-1][1])/2;
-  return { area, rt:q.reduce((a,b)=>b[1]>a[1]?b:a)[0] };
+  const i=q.reduce((best,v,k)=>v[1]>q[best][1]?k:best,0), apex=q[i];
+  let rt=apex[0];
+  if(i>0&&i<q.length-1){
+    const a=q[i-1],b=q[i],c=q[i+1],uniform=Math.abs((b[0]-a[0])-(c[0]-b[0]))<=(c[0]-a[0])*.05,den=a[1]-2*b[1]+c[1];
+    if(uniform&&den<0)rt=Math.max(a[0],Math.min(c[0],b[0]+.5*(a[1]-c[1])/den*(b[0]-a[0])));
+  }
+  return { area, rt };
 }
