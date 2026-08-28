@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { canvasPng, saveBlob } from "./download";
+import QuantChromatogramPreview from "./QuantChromatogramPreview";
 type Row = {
   file: string;
   potential: number;
@@ -232,6 +233,7 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
     [quality, setQuality] = useState(2),
     [combinePercent, setCombinePercent] = useState(false),
     [applyNotice, setApplyNotice] = useState(""),
+    [calibrationCurves, setCalibrationCurves] = useState<Record<string,{name:string;slope:number;intercept:number;r2:number;min:number;max:number;extrapolation:number}>>({}),
     [xMin, setXMin] = useState(""),
     [xMax, setXMax] = useState(""),
     [yMin, setYMin] = useState(""),
@@ -276,7 +278,9 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
     legendDrag = useRef<string | null>(null);
   useEffect(() => {
     globalThis.scrollTo({ top: 0, left: 0, behavior: "smooth" });
+    const read=()=>{try{setCalibrationCurves(JSON.parse(localStorage.getItem("hplc-calibration-curves")||"{}"))}catch{setCalibrationCurves({})}};read();globalThis.addEventListener("hplc-calibration-updated",read);return()=>globalThis.removeEventListener("hplc-calibration-updated",read);
   }, []);
+  function applyCalibration(){let changed=0;const next=items.map(a=>{const k=a.name.normalize("NFKC").replace(/[^a-z0-9]/gi,"").toUpperCase(),c=calibrationCurves[k];if(!c||!Number.isFinite(c.slope)||Math.abs(c.slope)<1e-30)return a;return{...a,rows:a.rows.map(r=>{if(!Number.isFinite(r.area))return r;changed++;return{...r,concentration:(r.area-c.intercept)/c.slope}})}});setItems(next);setMessage(`已用标准曲线更新 ${changed} 条峰面积对应浓度，并联动重算转化率、产率、选择性和 FE。`)}
   function applyParsed(a: Analyte[]) {
     const merged = new Map<string, Analyte>();
     a.forEach((x) => {
@@ -1243,6 +1247,8 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
           <div className={items.length ? "success" : "note"}>{message}</div>
         )}
       </div>
+      <QuantChromatogramPreview />
+      {!!Object.keys(calibrationCurves).length&&<section className="calibration-link"><div><strong>已接收 {Object.keys(calibrationCurves).length} 条标准曲线</strong><span>{Object.values(calibrationCurves).map(v=>`${v.name} (R² ${v.r2.toFixed(4)})`).join(" · ")}</span></div><button onClick={applyCalibration}>按峰面积换算浓度并联动计算</button></section>}
       {items.length > 0 && (
         <>
           <section className="quant-settings">
