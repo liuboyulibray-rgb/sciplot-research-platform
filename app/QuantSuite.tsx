@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { canvasPng, saveBlob } from "./download";
-import QuantChromatogramPreview from "./QuantChromatogramPreview";
+import QuantChromatogramPreview, { QuantTrace } from "./QuantChromatogramPreview";
 type Row = {
   file: string;
   potential: number;
@@ -280,7 +280,8 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
     globalThis.scrollTo({ top: 0, left: 0, behavior: "smooth" });
     const read=()=>{try{setCalibrationCurves(JSON.parse(localStorage.getItem("hplc-calibration-curves")||"{}"))}catch{setCalibrationCurves({})}};read();globalThis.addEventListener("hplc-calibration-updated",read);return()=>globalThis.removeEventListener("hplc-calibration-updated",read);
   }, []);
-  function applyCalibration(){let changed=0;const next=items.map(a=>{const k=a.name.normalize("NFKC").replace(/[^a-z0-9]/gi,"").toUpperCase(),c=calibrationCurves[k];if(!c||!Number.isFinite(c.slope)||Math.abs(c.slope)<1e-30)return a;return{...a,rows:a.rows.map(r=>{if(!Number.isFinite(r.area))return r;changed++;return{...r,concentration:(r.area-c.intercept)/c.slope}})}});setItems(next);setMessage(`已用标准曲线更新 ${changed} 条峰面积对应浓度，并联动重算转化率、产率、选择性和 FE。`)}
+  function applyCalibration(){if(!items.length){setMessage("尚无可计算的峰面积。请先上传定量报告，或在下方上传带命名峰表的 LabSolutions 原始 TXT。");return}let changed=0;const next=items.map(a=>{const k=a.name.normalize("NFKC").replace(/[^a-z0-9]/gi,"").toUpperCase(),c=calibrationCurves[k];if(!c||!Number.isFinite(c.slope)||Math.abs(c.slope)<1e-30)return a;return{...a,rows:a.rows.map(r=>{if(!Number.isFinite(r.area))return r;changed++;return{...r,concentration:(r.area-c.intercept)/c.slope}})}});setItems(next);setMessage(changed?`已用标准曲线更新 ${changed} 条峰面积对应浓度，并联动重算转化率、产率、选择性和 FE。`:"没有匹配到可换算的物质。请检查峰名称是否与标准曲线一致，以及报告中是否包含峰面积。")} 
+  function ingestRawChromatograms(traces:QuantTrace[]){const grouped=new Map<string,Row[]>(),missing=new Set<string>();for(const t of traces){const vm=t.name.match(/(-?\d+(?:\.\d+)?)\s*V/i),hm=t.name.match(/(-?\d+(?:\.\d+)?)\s*h/i),mm=t.name.match(/(-?\d+(?:\.\d+)?)\s*min/i),potential=vm?+vm[1]:0,code=hm?+hm[1]:mm?+mm[1]/60:0;for(const p of t.peaks){const k=p.name.normalize("NFKC").replace(/[^a-z0-9]/gi,"").toUpperCase(),curve=calibrationCurves[k],concentration=curve&&Number.isFinite(curve.slope)&&Math.abs(curve.slope)>1e-30?(p.area-curve.intercept)/curve.slope:NaN;if(!curve)missing.add(p.name);const rows=grouped.get(p.name)||[];rows.push({file:t.name,potential,code,concentration,area:p.area,rt:p.rt});grouped.set(p.name,rows)}}const parsed=[...grouped].map(([name,rows])=>({name,rows}));applyParsed(parsed);const peaks=parsed.reduce((n,a)=>n+a.rows.length,0),matched=parsed.reduce((n,a)=>n+a.rows.filter(r=>Number.isFinite(r.concentration)).length,0);setMessage(!peaks?"原始 TXT 没有命名峰表，无法联动计算；请先在标准曲线工作区完成峰归属。":`已从 ${traces.length} 份原始色谱读取 ${peaks} 个峰，${matched} 个已按标准曲线换算浓度并联动计算。${missing.size?` 缺少标曲：${[...missing].join("、")}。`:""}`)}
   function applyParsed(a: Analyte[]) {
     const merged = new Map<string, Analyte>();
     a.forEach((x) => {
@@ -1247,7 +1248,7 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
           <div className={items.length ? "success" : "note"}>{message}</div>
         )}
       </div>
-      <QuantChromatogramPreview />
+      <QuantChromatogramPreview onData={ingestRawChromatograms} />
       {!!Object.keys(calibrationCurves).length&&<section className="calibration-link"><div><strong>已接收 {Object.keys(calibrationCurves).length} 条标准曲线</strong><span>{Object.values(calibrationCurves).map(v=>`${v.name} (R² ${v.r2.toFixed(4)})`).join(" · ")}</span></div><button onClick={applyCalibration}>按峰面积换算浓度并联动计算</button></section>}
       {items.length > 0 && (
         <>
