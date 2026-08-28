@@ -224,7 +224,7 @@ export default function Guide() {
               </tbody>
             </table>
           </section>
-          <footer>Creator: Liu Boyu · 科研绘图平台</footer>
+          <footer>Creator: 柴柴 · 科研绘图平台</footer>
         </article>
       </div>
     </main>

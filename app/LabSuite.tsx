@@ -154,6 +154,8 @@ const MODES = [
   ["ftir", "FTIR Spectrum", "Transmittance or absorbance versus wavenumber"],
   ["thermal", "TGA / DSC", "Mass change or heat flow versus temperature"],
 ] as const;
+const MODE_ICONS:Record<string,string>={hplc:"⌁",xrd:"✦",xps:"◉",xas:"⌇",nmr1d:"≋",nmr2d:"▦",quant:"▥",ca:"⌁",cp:"⌁",cv:"∞",lsv:"↗",nyquist:"◒",bode:"∿",calc:"%",tafel:"↗",cdl:"△",eqcm:"◇",dems:"◎",cottrell:"√",calibration:"⌗",kinetics:"◴",uvvis:"◐",raman:"✣",ftir:"≋",thermal:"♨",general:"＋"};
+const MODE_GROUPS:Record<string,string[]>={all:MODES.map(m=>m[0]),chrom:["hplc","quant","calibration"],spectrum:["xrd","xps","xas","nmr1d","nmr2d","uvvis","raman","ftir","thermal"],electro:["ca","cp","cv","lsv","nyquist","bode","tafel","cdl","eqcm","dems","cottrell"],calculation:["calc","kinetics","general"]};
 const HOME_ZH: Record<string, [string, string]> = {
   hplc: ["HPLC 色谱图", "波长提取、同类曲线叠加与逐条编辑"],
   quant: ["HPLC 定量分析", "浓度、转化率、产率与法拉第效率"],
@@ -759,7 +761,8 @@ export default function LabSuite({
     [homeOrder, setHomeOrder] = useState<string[]>(() =>
       MODES.map((m) => m[0]),
     ),
-    [homeClock, setHomeClock] = useState("");
+    [homeClock, setHomeClock] = useState(""),
+    [homeFilter,setHomeFilter]=useState("all");
   useEffect(() => {
     try {
       const saved = JSON.parse(
@@ -814,6 +817,18 @@ export default function LabSuite({
   useEffect(() => {
     globalThis.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   }, [step, mode]);
+  useEffect(()=>{
+    const open=(value:string)=>{
+      if(value==="home"){setStep(1);return}
+      if(value==="settings"){setStep(4);return}
+      if(value==="hplc"){onSelectHplc?.();return}
+      if(MODES.some(m=>m[0]===value)){setMode(value);setStep(2);setData(null);setReference(null);setReady(false)}
+    };
+    const listener=(e:Event)=>open(String((e as CustomEvent).detail||""));
+    globalThis.addEventListener("sciplot-open",listener);
+    const initial=new URLSearchParams(globalThis.location.search).get("open");if(initial)open(initial);
+    return()=>globalThis.removeEventListener("sciplot-open",listener);
+  },[onSelectHplc]);
   const [t0, setT0] = useState(0),
     [t1, setT1] = useState(10),
     [regions, setRegions] = useState<Region[]>([]),
@@ -3752,19 +3767,14 @@ export default function LabSuite({
       </div>
       {step === 1 && (
         <>
-          <div className="home-tools home-clock">
-            <div>
-              <strong>{homeClock}</strong>
-              <span>
-                {DAILY_QUOTES[new Date().getDate() % DAILY_QUOTES.length]}
-              </span>
-            </div>
-          </div>
-          <div className="method-grid">
-            {orderedModes.map(([id, name, desc]) => {
+          <section className="dashboard-welcome"><div><span className="dashboard-kicker">WELCOME BACK</span><h3>柴柴，开始今天的科研分析</h3><p>从数据导入、计算分析到科研图导出，所有流程都在同一个工作台完成。</p></div><div className="dashboard-time"><strong>{homeClock}</strong><span>{DAILY_QUOTES[new Date().getDate()%DAILY_QUOTES.length]}</span></div></section>
+          <section className="dashboard-stats"><article><i>25</i><div><span>分析方法</span><strong>覆盖常用科研场景</strong></div></article><article><i>⌁</i><div><span>本地处理</span><strong>原始数据不离开浏览器</strong></div></article><article><i>3×</i><div><span>高清导出</span><strong>PNG / CSV / TXT</strong></div></article><button onClick={()=>{setMode("general");setStep(2)}}><i>＋</i><div><span>快速入口</span><strong>新建通用绘图</strong></div><b>→</b></button></section>
+          <div className="method-section-head"><div><span>ANALYSIS MODULES</span><h3>选择分析方法</h3></div><div className="method-filters">{[["all","全部"],["chrom","HPLC / 定量"],["spectrum","光谱 / XRD"],["electro","电化学"],["calculation","计算工具"]].map(([id,label])=><button key={id} className={homeFilter===id?"active":""} onClick={()=>setHomeFilter(id)}>{label}</button>)}</div></div>
+          <div className="method-grid redesigned-grid">
+            {orderedModes.filter(([id])=>MODE_GROUPS[homeFilter]?.includes(id)).map(([id, name, desc]) => {
               const zh = HOME_ZH[id];
               return (
-                <article className="method-card" key={id}>
+                <article className={`method-card mode-${id}`} key={id}>
                   <button
                     className="method-open"
                     onClick={() => {
@@ -3779,6 +3789,7 @@ export default function LabSuite({
                       setReady(false);
                     }}
                   >
+                    <i className="method-icon">{MODE_ICONS[id]||"◇"}</i>
                     <strong>
                       {homeLanguage === "zh" ? zh?.[0] || name : name}
                     </strong>
@@ -3800,7 +3811,7 @@ export default function LabSuite({
             })}
           </div>
           <footer className="platform-footer">
-            <span>Creator: Liu Boyu · 科研绘图平台</span>
+            <span>Creator: 柴柴 · 科研绘图平台</span>
             <nav>
               <button onClick={() => setStep(4)}>平台设置</button>
               <a href="/guide">详细使用说明</a>
