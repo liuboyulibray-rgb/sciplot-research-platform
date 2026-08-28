@@ -127,7 +127,7 @@ export default function Updates() {
         <h1>版本更新记录</h1>
         <span>记录科研绘图平台每个版本新增的功能、优化与问题修复。</span>
         <div>
-          <strong>当前版本 v53</strong>
+          <strong>当前版本 v{releases[0][0]}</strong>
           <small>共 {releases.length} 个版本</small>
         </div>
       </header>
@@ -154,7 +154,6 @@ export default function Updates() {
           </article>
         ))}
       </section>
-      <footer>Creator: 柴柴 · 科研绘图平台</footer>
     </main>
   );
 }

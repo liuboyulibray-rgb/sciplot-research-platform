@@ -154,9 +154,10 @@ const MODES = [
   ["raman", "Raman Spectrum", "Intensity versus Raman shift"],
   ["ftir", "FTIR Spectrum", "Transmittance or absorbance versus wavenumber"],
   ["thermal", "TGA / DSC", "Mass change or heat flow versus temperature"],
+  ["general", "General XY Plot", "Flexible two-dimensional plotting for arbitrary X and Y data"],
 ] as const;
-const MODE_ICONS:Record<string,string>={hplc:"H",xrd:"XRD",xps:"XPS",xas:"XAS",nmr1d:"1D",nmr2d:"2D",quant:"Q",ca:"CA",cp:"CP",cv:"CV",lsv:"LSV",nyquist:"EIS",bode:"B",calc:"%",tafel:"T",cdl:"Cdl",eqcm:"EQ",dems:"MS",cottrell:"C",calibration:"R²",kinetics:"K",uvvis:"UV",raman:"R",ftir:"IR",thermal:"TGA",general:"XY"};
-const MODE_GROUPS:Record<string,string[]>={all:MODES.map(m=>m[0]),chrom:["hplc","quant","calibration"],spectrum:["xrd","xps","xas","nmr1d","nmr2d","uvvis","raman","ftir","thermal"],electro:["ca","cp","cv","lsv","nyquist","bode","tafel","cdl","eqcm","dems","cottrell"],calculation:["calc","kinetics","general"]};
+function MethodGlyph({id}:{id:string}){const spectrum=["xrd","xps","xas","nmr1d","nmr2d","uvvis","raman","ftir","thermal"].includes(id),electro=["ca","cp","cv","lsv","nyquist","bode","tafel","cdl","eqcm","dems","cottrell"].includes(id),quant=["quant","calibration","calc","kinetics"].includes(id);return <svg className="method-glyph" viewBox="0 0 24 24" aria-hidden="true">{spectrum?<><path d="M3 19h18M4 17l3-7 3 5 3-11 3 13 3-8 2 8"/></>:electro?<><path d="M3 12c2.2-7 4.5 7 6.7 0s4.5-7 6.8 0 3.4 4 4.5 0"/><path d="M3 19h18"/></>:quant?<><path d="M4 20V11h4v9M10 20V6h4v14M16 20v-6h4v6"/></>:id==="general"?<><path d="M4 20V4M4 20h16"/><path d="m7 16 4-5 3 2 6-7"/></>:<><path d="M3 18h18M4 15c3 0 3-9 6-9s3 9 6 9 2-5 5-5"/></>}</svg>}
+const MODE_GROUPS:Record<string,string[]>={common:["hplc","xrd","xps","cv","lsv","quant","calibration","general"],all:MODES.map(m=>m[0]),chrom:["hplc","quant","calibration"],spectrum:["xrd","xps","xas","nmr1d","nmr2d","uvvis","raman","ftir","thermal"],electro:["ca","cp","cv","lsv","nyquist","bode","tafel","cdl","eqcm","dems","cottrell"],calculation:["calc","kinetics","general"]};
 const HOME_ZH: Record<string, [string, string]> = {
   hplc: ["HPLC 色谱图", "波长提取、同类曲线叠加与逐条编辑"],
   quant: ["HPLC 定量分析", "浓度、转化率、产率与法拉第效率"],
@@ -181,6 +182,7 @@ const HOME_ZH: Record<string, [string, string]> = {
   raman: ["拉曼光谱", "强度与拉曼位移"],
   ftir: ["红外光谱", "透过率或吸光度与波数"],
   thermal: ["热重 / 差示扫描量热", "质量或热流与温度"],
+  general: ["通用 XY 绘图", "任意 XY 数据、曲线叠加与科研图编辑"],
 };
 const DAILY_QUOTES = [
   "把复杂的问题拆成可验证的小步骤。 / Turn complexity into testable steps.",
@@ -763,7 +765,7 @@ export default function LabSuite({
       MODES.map((m) => m[0]),
     ),
     [homeClock, setHomeClock] = useState(""),
-    [homeFilter,setHomeFilter]=useState("all");
+    [homeFilter,setHomeFilter]=useState("common");
   useEffect(() => {
     try {
       const saved = JSON.parse(
@@ -3772,11 +3774,11 @@ export default function LabSuite({
           <section className="dashboard-welcome"><div><h3>科研概览</h3><p>选择分析方法，导入数据并完成计算、绘图与导出。</p></div><div className="dashboard-time"><strong>{homeClock}</strong><span>所有数据均在本地浏览器中处理</span></div></section>
           <div className="overview-layout">
             <section className="dashboard-stats">
-              {[["25","分析方法","覆盖常用科研场景","#3478f6","4,28 18,21 31,25 44,13 58,20 71,10 86,15 100,6"],["100%","本地处理","原始数据不离开浏览器","#18a875","4,25 18,27 31,18 44,22 58,12 71,17 86,8 100,13"],["3×","高清导出","PNG / CSV / TXT","#8b5cf6","4,29 18,20 31,24 44,17 58,22 71,12 86,16 100,7"],["XY","交互读数","坐标、标线与文本编辑","#f59e0b","4,27 18,17 31,25 44,14 58,20 71,9 86,13 100,5"]].map(([value,label,detail,color,points])=><button key={label} style={{"--metric-color":color} as CSSProperties} onClick={()=>{if(label==="分析方法")setHomeFilter("all");else if(label==="本地处理")setMode("hplc");else setMode("general");if(label!=="分析方法")setStep(2)}}><div className="metric-head"><span>{label}</span><i>↗</i></div><strong>{value}</strong><small>{detail}</small><svg viewBox="0 0 104 34" aria-hidden="true"><polyline points={points}/></svg></button>)}
+              {[["26","分析方法","覆盖常用科研场景","#3478f6","4,28 18,21 31,25 44,13 58,20 71,10 86,15 100,6"],["100%","本地处理","原始数据不离开浏览器","#18a875","4,25 18,27 31,18 44,22 58,12 71,17 86,8 100,13"],["3×","高清导出","PNG / CSV / TXT","#8b5cf6","4,29 18,20 31,24 44,17 58,22 71,12 86,16 100,7"],["XY","交互读数","坐标、标线与文本编辑","#f59e0b","4,27 18,17 31,25 44,14 58,20 71,9 86,13 100,5"]].map(([value,label,detail,color,points])=><button key={label} style={{"--metric-color":color} as CSSProperties} onClick={()=>{if(label==="分析方法")setHomeFilter("all");else if(label==="本地处理")setMode("hplc");else setMode("general");if(label!=="分析方法")setStep(2)}}><div className="metric-head"><span>{label}</span><i>↗</i></div><strong>{value}</strong><small>{detail}</small><svg viewBox="0 0 104 34" aria-hidden="true"><polyline points={points}/></svg></button>)}
             </section>
-            <aside className="quick-panel"><header><strong>快捷入口</strong><span>常用</span></header>{[["H","HPLC 色谱分析","hplc","#3478f6"],["XRD","XRD 峰匹配","xrd","#8b5cf6"],["CV","循环伏安分析","cv","#18a875"],["R²","标准曲线","calibration","#f59e0b"]].map(([icon,label,id,color])=><button key={id} onClick={()=>{if(id==="hplc"){onSelectHplc?.();return}setMode(id);setStep(2);setData(null);setReference(null);setReady(false)}}><i style={{background:color}}>{icon}</i><span>{label}</span><b>›</b></button>)}</aside>
+            <aside className="quick-panel"><header><strong>快捷入口</strong><span>常用</span></header>{[["HPLC 色谱分析","hplc","#3478f6"],["XRD 峰匹配","xrd","#8b5cf6"],["循环伏安分析","cv","#18a875"],["标准曲线","calibration","#f59e0b"]].map(([label,id,color])=><button key={id} onClick={()=>{if(id==="hplc"){onSelectHplc?.();return}setMode(id);setStep(2);setData(null);setReference(null);setReady(false)}}><i style={{background:color}}><MethodGlyph id={id}/></i><span>{label}</span><b>›</b></button>)}</aside>
           </div>
-          <div className="method-section-head"><div><span>ANALYSIS MODULES</span><h3>选择分析方法</h3></div><div className="method-filters">{[["all","全部"],["chrom","HPLC / 定量"],["spectrum","光谱 / XRD"],["electro","电化学"],["calculation","计算工具"]].map(([id,label])=><button key={id} className={homeFilter===id?"active":""} onClick={()=>setHomeFilter(id)}>{label}</button>)}</div></div>
+          <div className="method-section-head"><div><span>ANALYSIS MODULES</span><h3>{homeFilter==="common"?"常用分析":"选择分析方法"}</h3></div><div className="method-filters">{[["common","常用"],["chrom","HPLC / 定量"],["spectrum","光谱 / XRD"],["electro","电化学"],["calculation","计算工具"],["all","全部"]].map(([id,label])=><button key={id} className={homeFilter===id?"active":""} onClick={()=>setHomeFilter(id)}>{label}</button>)}</div></div>
           <div className="method-grid redesigned-grid">
             {orderedModes.filter(([id])=>MODE_GROUPS[homeFilter]?.includes(id)).map(([id, name, desc]) => {
               const zh = HOME_ZH[id];
@@ -3796,7 +3798,7 @@ export default function LabSuite({
                       setReady(false);
                     }}
                   >
-                    <i className="method-icon">{MODE_ICONS[id]||"◇"}</i>
+                    <i className="method-icon"><MethodGlyph id={id}/></i>
                     <strong>
                       {homeLanguage === "zh" ? zh?.[0] || name : name}
                     </strong>
@@ -3817,14 +3819,6 @@ export default function LabSuite({
               );
             })}
           </div>
-          <footer className="platform-footer">
-            <span>Creator: 柴柴 · 科研绘图平台</span>
-            <nav>
-              <button onClick={() => setStep(4)}>平台设置</button>
-              <a href="/guide">详细使用说明</a>
-              <a href="/updates">版本更新记录</a>
-            </nav>
-          </footer>
         </>
       )}
       {step === 4 && (
@@ -5169,14 +5163,12 @@ export default function LabSuite({
               </div>
             </section>
           )}
-          <section className="method-intro">
-            <div className="method-intro-head">
+          <details className="method-intro">
+            <summary className="method-intro-head">
               <span>ANALYSIS GUIDE</span>
               <h3>{MODES.find((m) => m[0] === mode)?.[1]}：用途与原理</h3>
-              <p>
-                在上传数据的同时了解本方法的科学含义、推荐格式与处理注意事项。
-              </p>
-            </div>
+              <p>展开查看用途、原理、数据要求和科研注意事项</p>
+            </summary>
             {METHOD_INFO[mode] && (
               <div className="method-intro-grid">
                 <article>
@@ -5201,7 +5193,7 @@ export default function LabSuite({
                 </article>
               </div>
             )}
-          </section>
+          </details>
         </div>
       )}
       {step === 3 && (
@@ -6730,12 +6722,12 @@ export default function LabSuite({
             </section>
           )}
           {REFERENCE_INFO[mode] && (
-            <section className="reference-info">
-              <div className="reference-head">
+            <details className="reference-info">
+              <summary className="reference-head">
                 <span>REFERENCE VALUES</span>
                 <h3>{REFERENCE_INFO[mode].title}</h3>
-                <p>用于绘图时快速查阅与辅助判读。</p>
-              </div>
+                <p>展开查看绘图参考值与辅助判读信息</p>
+              </summary>
               <div className="table-scroll">
                 <table>
                   <thead>
@@ -6757,7 +6749,7 @@ export default function LabSuite({
                 </table>
               </div>
               <p className="reference-note">{REFERENCE_INFO[mode].note}</p>
-            </section>
+            </details>
           )}
         </div>
       )}

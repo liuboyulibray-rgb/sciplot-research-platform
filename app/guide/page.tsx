@@ -125,7 +125,7 @@ export default function Guide() {
         <span>从自动识别、计算处理到期刊级绘图与导出</span>
         <div className="manual-actions">
           <a href="/updates">版本更新记录</a>
-            <b>当前版本 v57</b>
+            <b>当前版本 v64</b>
         </div>
       </header>
       <div className="manual-layout">
