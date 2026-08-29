@@ -9,7 +9,7 @@
                     "dev":  "vinext dev",
                     "build":  "vinext build",
                     "start":  "vinext start",
-                    "test":  "npm run build \u0026\u0026 node --test tests/rendered-html.test.mjs",
+                    "test":  "pnpm run build && node --experimental-strip-types --test tests/scientific-quality.test.ts",
                     "lint":  "eslint . --ignore-pattern dist --ignore-pattern .next",
                     "db:generate":  "drizzle-kit generate"
                 },

@@ -1,0 +1,4 @@
+import test from"node:test";import assert from"node:assert/strict";import{inspectSeries,convertUnit}from"../app/scientificQuality.ts";
+test("quality inspection summarizes a complete signal",()=>{const rows=Array.from({length:120},(_,i)=>[i/10,Math.exp(-(((i-60)/12)**2))*100]);const q=inspectSeries(rows);assert.equal(q.metrics.rows,120);assert.equal(q.metrics.missing,0);assert.ok(q.score>=40);assert.ok(["可采用","建议复核","不建议采用"].includes(q.status))});
+test("quality inspection flags missing and duplicate values",()=>{const rows=Array.from({length:40},(_,i)=>[i,i]).concat([[1,1],[NaN,2]]);const q=inspectSeries(rows);assert.equal(q.metrics.missing,1);assert.equal(q.metrics.duplicates,1);assert.ok(q.findings.some(x=>x.title==="重复数据点"))});
+test("unit conversion is explicit and reversible",()=>{assert.equal(convertUnit(2,"min","s"),120);assert.equal(convertUnit(500,"mA","A"),.5);assert.equal(convertUnit(convertUnit(3,"h","s"),"s","h"),3)});

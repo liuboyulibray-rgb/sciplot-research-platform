@@ -3,6 +3,7 @@ import "./globals.css";
 import "./uiEnhancements.css";
 import "./unknownFit.css";
 import "./exportEnhancements.css";
+import "./projectHub.css";
 import "./visualUnity.css";
 import "./enterpriseRedesign.css";
 import AppChrome from "./AppChrome";
