@@ -22,9 +22,20 @@ type MarkerLine = { id:number; axis:"x"|"y"; value:number; style:"solid"|"dashed
 type MetaItem = { label: string; value: string };
 type T = { headers: string[]; rows: number[][] };
 type Dataset = T & { name: string; meta?: MetaItem[] };
-type PdfCard = { id:number; name:string; rows:Array<{no:number;h:number;k:number;l:number;d:number;theta:number;intensity:number}>; color:string; hidden?:boolean };
+type PdfCard = { id:number; name:string; rows:Array<{no:number;h:number;k:number;l:number;d:number;theta:number;intensity:number}>; color:string; hidden?:boolean; stashed?:boolean };
 type PeakSymbol = { id:number; x:number; y:number; symbol:string; color:string; label:string };
 type Region = { a: number; b: number };
+type ChemicalRun = { text:string; level:"normal"|"sub"|"sup" };
+const chemicalRuns=(value:string):ChemicalRun[]=>{
+  const runs:ChemicalRun[]=[];let last=0;const re=/([_^])\{([^}]*)\}/g;let match:RegExpExecArray|null;
+  while((match=re.exec(value))){if(match.index>last)runs.push({text:value.slice(last,match.index),level:"normal"});runs.push({text:match[2],level:match[1]==="_"?"sub":"sup"});last=re.lastIndex}
+  if(last<value.length)runs.push({text:value.slice(last),level:"normal"});return runs.length?runs:[{text:value,level:"normal"}];
+};
+const measureChemicalText=(g:CanvasRenderingContext2D,value:string,size:number,family:string,weight=700)=>chemicalRuns(value).reduce((width,run)=>{g.font=`${weight} ${run.level==="normal"?size:size*.68}px ${family}`;return width+g.measureText(run.text).width},0);
+const drawChemicalText=(g:CanvasRenderingContext2D,value:string,x:number,y:number,size:number,family:string,align:"left"|"right"="left",weight=700)=>{
+  const runs=chemicalRuns(value),width=measureChemicalText(g,value,size,family,weight);let cursor=align==="right"?x-width:x;
+  runs.forEach(run=>{const runSize=run.level==="normal"?size:size*.68;g.font=`${weight} ${runSize}px ${family}`;g.textAlign="left";g.textBaseline="middle";const dy=run.level==="sub"?size*.28:run.level==="sup"?-size*.34:0;g.fillText(run.text,cursor,y+dy);cursor+=g.measureText(run.text).width});return width;
+};
 const isPotentialHeader = (h: string) =>
   /(potential|voltage|\bvf\b|\bewe\b|\be\s*\()/i.test(h);
 const electrochemicalColumns = (d: T, fallbackX: number, fallbackY: number) => {
@@ -2503,7 +2514,7 @@ export default function LabSuite({
       B = 115,
       pw = W - L - R,
       ph = H - T - B,
-      visiblePdfCardCount=pdfCards.filter(card=>!card.hidden).length,
+      visiblePdfCardCount=pdfCards.filter(card=>!card.hidden&&!card.stashed).length,
       pdfReserve = mode==="xrd"&&showPdfCards&&visiblePdfCardCount
         ? Math.min(ph*.42,visiblePdfCardCount===1?Math.max(42,pdfCardGap):visiblePdfCardCount*Math.max(20,pdfCardGap)+24)
         : 0,
@@ -2840,19 +2851,21 @@ export default function LabSuite({
         g.font = `700 ${inlineFont}px ${font}`;
         g.textAlign = "left";
         g.textBaseline = "middle";
-        if (showInlineLabels && labelVisible(s))
-          g.fillText(
-            s.name,
+        if (showInlineLabels && labelVisible(s)) {
+          const chemicalWidth=measureChemicalText(g,s.name,inlineFont,font);
+          drawChemicalText(
+            g,s.name,
             Math.min(
-              L + pw - g.measureText(s.name).width - 12,
+              L + pw - chemicalWidth - 12,
               px(
                 bodeAutoLog
                   ? Math.log10(Math.max(s.p[s.p.length - 1]?.[0] || 1, 1e-30))
                   : s.p[s.p.length - 1]?.[0] || x1,
               ) + 8,
             ),
-            inlineY,
+            inlineY,inlineFont,font,
           );
+        }
       } else {
         if (chartStyle === "area") {
           g.save();
@@ -2936,7 +2949,7 @@ export default function LabSuite({
               : last[0],
             labelWidth = (() => {
               g.font = `700 ${inlineFont}px ${font}`;
-              return g.measureText(s.name).width;
+              return measureChemicalText(g,s.name,inlineFont,font);
             })(),
             inlineX = Math.max(
               L + 8,
@@ -2959,12 +2972,12 @@ export default function LabSuite({
           g.fillStyle = s.color;
           g.textAlign = "left";
           g.textBaseline = "middle";
-          g.fillText(s.name, inlineX, inlineY);
+          drawChemicalText(g,s.name,inlineX,inlineY,inlineFont,font);
           g.restore();
         }
       }
     });
-    const visiblePdfCards=pdfCards.filter(card=>!card.hidden);
+    const visiblePdfCards=pdfCards.filter(card=>!card.hidden&&!card.stashed);
     if(mode==="xrd"&&showPdfCards&&visiblePdfCards.length&&!['waterfall','waterfallFill','panel'].includes(chartStyle)){
       g.save();
       pdfLabelHits.current=[];
@@ -2978,9 +2991,9 @@ export default function LabSuite({
         if(pdfLabelMode==="plot"){
           const maxLabelW=Math.min(220,pw*.32),labelText=g.measureText(card.name).width>maxLabelW?card.name.slice(0,Math.max(5,Math.floor(maxLabelW/Math.max(7,tick*.6))-1))+"…":card.name,
             saved=pdfLabelPositions[card.id],tx=saved?L+pw*saved.x/100:L+pw-12,ty=saved?T+ph*saved.y/100:baseline-maxStick-12,
-            labelW=g.measureText(labelText).width;
+            labelW=measureChemicalText(g,labelText,Math.max(11,(tick*W)/1080),font);
           g.globalAlpha=.9;g.fillStyle="#fff";g.fillRect(tx-labelW-7,ty-15,labelW+11,21);g.globalAlpha=1;
-          g.fillStyle=card.color;g.textAlign="right";g.textBaseline="middle";g.fillText(labelText,tx,ty-4,maxLabelW);
+          g.fillStyle=card.color;drawChemicalText(g,labelText,tx,ty-4,Math.max(11,(tick*W)/1080),font,"right");
           pdfLabelHits.current.push({id:card.id,x:tx-labelW-9,y:ty-17,w:labelW+14,h:24});
         }
       });
@@ -3263,15 +3276,11 @@ export default function LabSuite({
         g.stroke();
         if(s.pdf){for(let k=0;k<4;k++){const px0=xx+(10+k*14)*scale;g.beginPath();g.moveTo(px0,yy);g.lineTo(px0,yy-10*scale);g.stroke()}}
         g.fillStyle = "#000";
-        g.font = `700 ${((tick * W) / 900) * scale}px ${font}`;
+        const legendFont=((tick * W) / 900) * scale;
+        g.font = `700 ${legendFont}px ${font}`;
         g.textAlign = "left";
         g.textBaseline = "middle";
-        g.fillText(
-          s.name,
-          xx + 72 * scale,
-          yy,
-          Math.max(24, (boxW - 24) / legendCols - 82 * scale),
-        );
+        drawChemicalText(g,s.name,xx+72*scale,yy,legendFont,font);
       });
     }
     const labs: any = {
@@ -3871,7 +3880,7 @@ export default function LabSuite({
     </label>
   );
   const pdfPlotControls=pdfCards.length?<section className="pdf-card-controls plot-pdf-controls">
-    <header><strong>PDF 卡片绘图</strong><span>所有调整即时显示在右侧图谱并随导出保存。</span></header>
+    <header><strong>PDF 卡片绘图</strong><span>所有调整即时显示在右侧图谱并随导出保存。化学式可用 Ni_&#123;3&#125;S_&#123;2&#125;、Fe^&#123;3+&#125; 输入上下角标。</span></header>
     <label className="inline-check"><input type="checkbox" checked={showPdfCards} onChange={e=>setShowPdfCards(e.target.checked)}/> 显示 PDF 卡片</label>
     <label>卡片名称<select value={pdfLabelMode} onChange={e=>setPdfLabelMode(e.target.value as "plot"|"legend"|"hidden")}><option value="plot">显示在图旁（可拖动）</option><option value="legend">与图例一起显示</option><option value="hidden">隐藏名称</option></select></label>
     {pdfLabelMode==="plot"&&<button type="button" onClick={()=>setPdfLabelPositions({})}>重置卡片名称位置</button>}
@@ -3879,7 +3888,8 @@ export default function LabSuite({
     <label>峰棒高度<select value={pdfStickMode} onChange={e=>setPdfStickMode(e.target.value as "intensity"|"uniform")}><option value="intensity">按 I [%] 比例</option><option value="uniform">统一短线高度</option></select></label>
     <label>峰棒粗细 <strong>{pdfStickWidth.toFixed(1)}px</strong><input type="range" min="1" max="8" step=".5" value={pdfStickWidth} onChange={e=>setPdfStickWidth(+e.target.value)}/></label>
     {pdfLayout==="separate"&&<label>错位间距 <strong>{pdfCardGap}px</strong><input type="range" min="20" max="80" value={pdfCardGap} onChange={e=>setPdfCardGap(+e.target.value)}/></label>}
-    <div className="pdf-card-list">{pdfCards.map(card=><article className={card.hidden?"is-hidden":""} key={card.id}><input aria-label="卡片颜色" type="color" value={card.color} onChange={e=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,color:e.target.value}:x))}/><input aria-label="卡片名称" value={card.name} onChange={e=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,name:e.target.value}:x))}/><span>{card.rows.length} 峰</span><button className="pdf-visibility-toggle" type="button" aria-pressed={!card.hidden} onClick={()=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,hidden:!x.hidden}:x))}>{card.hidden?"显示":"隐藏"}</button><button type="button" onClick={()=>setPdfCards(v=>v.filter(x=>x.id!==card.id))}>删除</button></article>)}</div>
+    <div className="pdf-card-list">{pdfCards.filter(card=>!card.stashed).map(card=><article className={card.hidden?"is-hidden":""} key={card.id}><input aria-label="卡片颜色" type="color" value={card.color} onChange={e=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,color:e.target.value}:x))}/><input aria-label="卡片名称" value={card.name} onChange={e=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,name:e.target.value}:x))}/><span>{card.rows.length} 峰</span><button className="pdf-visibility-toggle" type="button" aria-pressed={!card.hidden} onClick={()=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,hidden:!x.hidden}:x))}>{card.hidden?"显示":"隐藏"}</button><button className="pdf-stash-toggle" type="button" onClick={()=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,stashed:true}:x))}>暂存</button><button type="button" onClick={()=>setPdfCards(v=>v.filter(x=>x.id!==card.id))}>删除</button></article>)}</div>
+    {pdfCards.some(card=>card.stashed)&&<details className="pdf-stash" open><summary>暂存区（{pdfCards.filter(card=>card.stashed).length}）</summary><p>暂存卡片不参与绘图和导出，可随时取回。</p><div className="pdf-card-list">{pdfCards.filter(card=>card.stashed).map(card=><article className="is-stashed" key={card.id}><input aria-label="卡片颜色" type="color" value={card.color} onChange={e=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,color:e.target.value}:x))}/><input aria-label="卡片名称" value={card.name} onChange={e=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,name:e.target.value}:x))}/><span>{card.rows.length} 峰</span><button className="pdf-stash-toggle" type="button" onClick={()=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,stashed:false}:x))}>取回</button><button type="button" onClick={()=>setPdfCards(v=>v.filter(x=>x.id!==card.id))}>删除</button></article>)}</div></details>}
     <section className="peak-symbol-editor"><header><strong>峰位置标记符号</strong><span>自动避让曲线，也可手动修改位置。</span></header><div className="peak-symbol-add"><label>符号<select value={peakSymbolGlyph} onChange={e=>setPeakSymbolGlyph(e.target.value)}>{["★","◆","●","▼","▲","✦"].map(x=><option key={x}>{x}</option>)}</select></label><label>2θ<input type="number" step="any" value={peakSymbolX} onChange={e=>setPeakSymbolX(e.target.value)}/></label><label>纵向 %<input type="number" min="0" max="100" value={peakSymbolY} onChange={e=>setPeakSymbolY(+e.target.value)}/></label><label>颜色<input type="color" value={peakSymbolColor} onChange={e=>setPeakSymbolColor(e.target.value)}/></label><button type="button" onClick={()=>{const x=Number(peakSymbolX);if(!Number.isFinite(x))return;setPeakSymbols(v=>[...v,{id:Date.now(),x,y:peakSymbolY,symbol:peakSymbolGlyph,color:peakSymbolColor,label:""}]);setPeakSymbolX("")}}>添加</button></div>{!!peakSymbols.length&&<div className="peak-symbol-list">{peakSymbols.map(mark=><article key={mark.id}><select value={mark.symbol} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,symbol:e.target.value}:x))}>{["★","◆","●","▼","▲","✦"].map(x=><option key={x}>{x}</option>)}</select><input aria-label="2θ 位置" type="number" step="any" value={mark.x} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,x:+e.target.value}:x))}/><input aria-label="纵向位置" type="number" min="0" max="100" value={mark.y} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,y:+e.target.value}:x))}/><input aria-label="标记标签" value={mark.label} placeholder="标签" onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,label:e.target.value}:x))}/><input aria-label="符号颜色" type="color" value={mark.color} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,color:e.target.value}:x))}/><button type="button" onClick={()=>setPeakSymbols(v=>v.filter(x=>x.id!==mark.id))}>删除</button></article>)}</div>}</section>
   </section>:null;
   return (
