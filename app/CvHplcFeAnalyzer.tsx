@@ -1,6 +1,6 @@
 "use client";
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
-import { canvasPng, saveBlob } from "./download";
+import { canvasPng, saveBlob, saveText } from "./download";
 const F = 96485.33212,
   P = ["HMFCA", "DFF", "FFCA", "FDCA"],
   Z: any = { DFF: 2, HMFCA: 2, FFCA: 4, FDCA: 6 },
@@ -413,6 +413,7 @@ export default function CvHplcFeAnalyzer() {
         <span>点击展开</span>
       </summary>
       <div className="cv-fe-body">
+        <div className="workspace-actions"><button type="button" onClick={async()=>{const project={qs,cs,vol,sample,fac,fallback,pot,metric,plotRatio};if(await saveText(JSON.stringify(project,null,2),`CV-HPLC-${Date.now()}.sciplot.json`,"application/json;charset=utf-8","SciPlot project")){localStorage.setItem("sciplot-cv-hplc",JSON.stringify(project));setMsg("项目已保存到所选位置")}}}>保存项目文件</button><button type="button" onClick={()=>{try{const s=JSON.parse(localStorage.getItem("sciplot-cv-hplc")||"null");if(!s)return;setQs(s.qs||[]);setCs(s.cs||{});setVol(s.vol||10);setSample(s.sample||.1);setFac(s.fac||1);setFallback(s.fallback||10);setPot(s.pot||"");setMetric(s.metric||"totalFe");setPlotRatio(s.plotRatio||"16:9");setMsg("已恢复保存的联算项目")}catch{setMsg("项目恢复失败")}}}>打开项目</button><button type="button" className="danger-quiet" onClick={()=>{if(!confirm("清空 CV–HPLC 联算数据？"))return;setQs([]);setCs({});setMsg("")}}>一键清空</button></div>
         <div className="cv-fe-upload">
           <label>
             上传HPLC定量TXT

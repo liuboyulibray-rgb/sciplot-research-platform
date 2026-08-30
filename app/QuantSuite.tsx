@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { canvasPng, saveBlob } from "./download";
+import { canvasPng, saveBlob, saveText } from "./download";
 import QuantChromatogramPreview, { QuantTrace } from "./QuantChromatogramPreview";
 type Row = {
   file: string;
@@ -214,6 +214,9 @@ function ChargePreview({
     g.restore();
     g.fillText("Time / integration interval", L + (W - L - R) / 2, H - 2);
   }, [points, times]);
+  const clearQuant=()=>{if(!confirm("清空 HPLC 定量工作区全部数据和绘图设置？"))return;setItems([]);setPaste("");setMeta({});setTimes({});setCharges({});setChargeBatch({});setLinkedCurrent({});setChargeCurves({});setReady(false);setMessage("");setNotes([]);setPanelCfg({});setLegendPos({})};
+  const saveQuant=async()=>{const project={items,meta,times,charges,chargeBatch,linkedCurrent,chargeCurves,volume,potential,view,metrics,notes,canvasPreset,customW,panelH,quality,combinePercent,panelCfg,legendPos};if(await saveText(JSON.stringify(project,null,2),`HPLC-定量-${Date.now()}.sciplot.json`,"application/json;charset=utf-8","SciPlot project"))localStorage.setItem("sciplot-quant-workspace",JSON.stringify(project))};
+  const openQuant=()=>{try{const s=JSON.parse(localStorage.getItem("sciplot-quant-workspace")||"null");if(!s)return;setItems(s.items||[]);setMeta(s.meta||{});setTimes(s.times||{});setCharges(s.charges||{});setChargeBatch(s.chargeBatch||{});setLinkedCurrent(s.linkedCurrent||{});setChargeCurves(s.chargeCurves||{});setVolume(s.volume||10);setPotential(s.potential||0);setView(s.view||"time");setMetrics(s.metrics||{conc:true,fe:false,conv:false,yield:false});setNotes(s.notes||[]);setPanelCfg(s.panelCfg||{});setLegendPos(s.legendPos||{});setReady(!!s.items?.length);setMessage("已恢复保存的定量项目")}catch{setMessage("项目恢复失败")}};
   return (
     <div className="charge-preview">
       <strong>CA 电流–时间与 0–t 积分区间预览</strong>
@@ -1248,6 +1251,7 @@ export default function QuantSuite({ onBack }: { onBack: () => void }) {
           </span>
         </div>
       </div>
+      <div className="workspace-actions workspace-actions-top"><button type="button" onClick={saveQuant}>保存项目</button><button type="button" onClick={openQuant}>打开项目</button><button type="button" className="danger-quiet" onClick={clearQuant}>一键清空</button></div>
       <div className="quant-import">
         <label className="drop-input">
           Quantitation TXT files

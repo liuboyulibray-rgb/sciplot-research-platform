@@ -22,6 +22,8 @@ type MarkerLine = { id:number; axis:"x"|"y"; value:number; style:"solid"|"dashed
 type MetaItem = { label: string; value: string };
 type T = { headers: string[]; rows: number[][] };
 type Dataset = T & { name: string; meta?: MetaItem[] };
+type PdfCard = { id:number; name:string; rows:Array<{no:number;h:number;k:number;l:number;d:number;theta:number;intensity:number}>; color:string };
+type PeakSymbol = { id:number; x:number; y:number; symbol:string; color:string; label:string };
 type Region = { a: number; b: number };
 const isPotentialHeader = (h: string) =>
   /(potential|voltage|\bvf\b|\bewe\b|\be\s*\()/i.test(h);
@@ -413,6 +415,12 @@ function parse(text: string): T {
       .map((r) => keep.map((j) => numeric(r[j] || "")))
       .filter((r) => r.length > 1 && r.every(Number.isFinite));
   return { headers, rows };
+}
+
+function parsePdfCard(text:string, name:string, index=0):PdfCard|null {
+  const rows=text.replace(/\r/g,"").split("\n").map(line=>line.trim()).filter(Boolean).map(line=>(line.match(/[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?/g)||[]).map(Number)).filter(v=>v.length>=7).map(v=>({no:v[0],h:v[1],k:v[2],l:v[3],d:v[4],theta:v[5],intensity:v[6]})).filter(r=>Number.isFinite(r.theta)&&Number.isFinite(r.intensity));
+  if(!rows.length)return null;
+  return {id:Date.now()+index,name:name.replace(/\.(txt|csv|dat)$/i,"")||`PDF 卡片 ${index+1}`,rows,color:COLORS[(index+1)%COLORS.length]};
 }
 async function readTextFile(f: File) {
   const b = await f.arrayBuffer(),
@@ -818,6 +826,22 @@ export default function LabSuite({
     [colNames, setColNames] = useState<Record<number, string>>({}),
     [zCol, setZCol] = useState(2),
     [reference, setReference] = useState<T | null>(null),
+    [pdfCards,setPdfCards]=useState<PdfCard[]>([]),
+    [pdfStickMode,setPdfStickMode]=useState<"intensity"|"uniform">("intensity"),
+    [pdfLayout,setPdfLayout]=useState<"separate"|"shared">("separate"),
+    [pdfCardGap,setPdfCardGap]=useState(46),
+    [showPdfCards,setShowPdfCards]=useState(true),
+    [pdfStickWidth,setPdfStickWidth]=useState(2),
+    [pdfLabelMode,setPdfLabelMode]=useState<"plot"|"legend"|"hidden">("plot"),
+    [pdfLabelPositions,setPdfLabelPositions]=useState<Record<number,{x:number;y:number}>>({}),
+    [pdfPasteCount,setPdfPasteCount]=useState(1),
+    [pdfPasteBlocks,setPdfPasteBlocks]=useState<Array<{name:string;text:string}>>([{name:"PDF 卡片 1",text:""}]),
+    [pdfPasteError,setPdfPasteError]=useState(""),
+    [peakSymbols,setPeakSymbols]=useState<PeakSymbol[]>([]),
+    [peakSymbolX,setPeakSymbolX]=useState(""),
+    [peakSymbolY,setPeakSymbolY]=useState(20),
+    [peakSymbolGlyph,setPeakSymbolGlyph]=useState("★"),
+    [peakSymbolColor,setPeakSymbolColor]=useState("#1769d2"),
     [tol, setTol] = useState(0.2);
   useEffect(() => {
     globalThis.scrollTo({ top: 0, left: 0, behavior: "smooth" });
@@ -903,6 +927,10 @@ export default function LabSuite({
     [inlineLabelY, setInlineLabelY] = useState(0),
     [inlineLabelOffsets, setInlineLabelOffsets] = useState<Record<string, number>>({}),
     [seriesYOffsets,setSeriesYOffsets]=useState<Record<string,number>>({}),
+    [seriesYScales,setSeriesYScales]=useState<Record<string,number>>({}),
+    [xrdStackEnabled,setXrdStackEnabled]=useState(true),
+    [xrdStackGap,setXrdStackGap]=useState(28),
+    [plotSidebarWidth,setPlotSidebarWidth]=useState(360),
     [moveSeries,setMoveSeries]=useState(""),
     [chartStyle, setChartStyle] = useState("line"),
     [journalTemplate, setJournalTemplate] = useState("default"),
@@ -950,6 +978,8 @@ export default function LabSuite({
     [markerStyle,setMarkerStyle]=useState<MarkerLine["style"]>("dashed"),
     [markerColor,setMarkerColor]=useState("#d97706"),
     [markerLabel,setMarkerLabel]=useState(""),
+    [exportOpen,setExportOpen]=useState(false),
+    [exportFormats,setExportFormats]=useState<string[]>(["png"]),
     [sourceRef, setSourceRef] = useState("hghgo"),
     [targetRef, setTargetRef] = useState("rhe"),
     [ph, setPh] = useState(14),
@@ -976,6 +1006,10 @@ export default function LabSuite({
     [cleanWindow, setCleanWindow] = useState(7),
     [spectrumSmoothing, setSpectrumSmoothing] = useState(false),
     [spectrumSmoothWindow, setSpectrumSmoothWindow] = useState(7),
+    [baselineMode,setBaselineMode]=useState<"none"|"minimum"|"linear">("none"),
+    [normalizationMode,setNormalizationMode]=useState<"none"|"max"|"area"|"rangeMax"|"rangeArea">("none"),
+    [normalizationRange,setNormalizationRange]=useState({min:"",max:""}),
+    [resampleStep,setResampleStep]=useState(1),
     [peakSnr, setPeakSnr] = useState(4),
     [normalizeStackedY, setNormalizeStackedY] = useState(true),
     [reactionSystem, setReactionSystem] = useState("general"),
@@ -983,6 +1017,7 @@ export default function LabSuite({
       series: string;
       x: number;
       y: number;
+      originalY?: number;
     } | null>(null),
     [zoomBox, setZoomBox] = useState<{
       x0: number;
@@ -990,6 +1025,8 @@ export default function LabSuite({
       x1: number;
       y1: number;
     } | null>(null);
+  useEffect(()=>{const saved=Number(localStorage.getItem("sciplot-plot-sidebar-width"));if(Number.isFinite(saved)&&saved>=280)setPlotSidebarWidth(Math.min(600,saved))},[]);
+  useEffect(()=>{localStorage.setItem("sciplot-plot-sidebar-width",String(plotSidebarWidth))},[plotSidebarWidth]);
   const refOffset = (r: string) => (r === "rhe" ? -0.0591 * ph : (REF[r] ?? 0)),
     refShift =
       electrochemicalModes.includes(mode) && sourceRef !== "raw"
@@ -1016,6 +1053,9 @@ export default function LabSuite({
       null,
     ),
     legendDrag = useRef(false),
+    pdfLabelHits=useRef<Array<{id:number;x:number;y:number;w:number;h:number}>>([]),
+    pdfLabelDrag=useRef<number|null>(null),
+    sidebarResize=useRef<{x:number;width:number}|null>(null),
     curveDrag=useRef<{y:number;offset:number}|null>(null),
     points = useMemo<P[]>(
       () => data?.rows.map((r) => [r[xCol], r[yCol]]) || [],
@@ -1025,10 +1065,10 @@ export default function LabSuite({
   const undoStack=useRef<any[]>([]),redoStack=useRef<any[]>([]),editorApplying=useRef(false),initialEditor=useRef<any>(null);
   const applyEditor=(s:any)=>{editorApplying.current=true;setNotes(s.notes||[]);setMarkerLines(s.markerLines||[]);setSeriesYOffsets(s.seriesYOffsets||{});setLegendNames(s.legendNames||{});setLegendLabelHidden(s.legendLabelHidden||[]);setLegendX(s.legendX??68);setLegendY(s.legendY??8);setXMin(s.xMin||"");setXMax(s.xMax||"");setYMin(s.yMin||"");setYMax(s.yMax||"");setXAxisLabel(s.xAxisLabel||"");setYAxisLabel(s.yAxisLabel||"");setChartStyle(s.chartStyle||"line");setJournalTemplate(s.journalTemplate||"default");setSize(s.size||"1200x900");setQuality(s.quality||2);setFont(s.font||"Arial");setTick(s.tick||16);setTitle(s.title||18);setLine(s.line||3);setFrame(s.frame||3);queueMicrotask(()=>{editorApplying.current=false})};
   useEffect(()=>{if(!initialEditor.current)initialEditor.current=editorState;if(editorApplying.current)return;const last=undoStack.current.at(-1);if(JSON.stringify(last)!==JSON.stringify(editorState)){undoStack.current.push(editorState);if(undoStack.current.length>60)undoStack.current.shift();redoStack.current=[]}},[editorState]);
-  useEffect(()=>{const snapshot=(e:Event)=>{const q=data?inspectSeries(data.rows,xCol,yCol):null;(e as CustomEvent).detail?.respond?.({name:datasets[0]?.name||data?.headers?.[0]||"科研分析项目",mode,step,data,datasets,xCol,yCol,yCols,colRoles,colNames,zCol,reference,tol,editor:editorState,quality:q,plotImage:canvas.current?.toDataURL("image/png"),sourceFiles:datasets.map(d=>d.name),parameters:{analysisThreshold,outlierSigma,cleanWindow,spectrumSmoothWindow,peakSnr,xFactor,yFactor,xTransform,yTransform,sourceRef,targetRef,ph,chartStyle,journalTemplate,size,quality}})};
-    const restore=(e:Event)=>{const s=(e as CustomEvent).detail||{};if(s.mode)setMode(s.mode);if(s.step)setStep(s.step);if(s.data)setData(s.data);if(s.datasets)setDatasets(s.datasets);if(Number.isInteger(s.xCol))setXCol(s.xCol);if(Number.isInteger(s.yCol))setYCol(s.yCol);if(s.yCols)setYCols(s.yCols);if(s.colRoles)setColRoles(s.colRoles);if(s.colNames)setColNames(s.colNames);if(Number.isInteger(s.zCol))setZCol(s.zCol);if(s.reference)setReference(s.reference);if(Number.isFinite(s.tol))setTol(s.tol);if(s.editor)applyEditor(s.editor);const p=s.parameters||{};if(Number.isFinite(p.analysisThreshold))setAnalysisThreshold(p.analysisThreshold);if(Number.isFinite(p.outlierSigma))setOutlierSigma(p.outlierSigma);if(Number.isFinite(p.cleanWindow))setCleanWindow(p.cleanWindow);if(Number.isFinite(p.spectrumSmoothWindow))setSpectrumSmoothWindow(p.spectrumSmoothWindow);if(Number.isFinite(p.peakSnr))setPeakSnr(p.peakSnr)};
+  useEffect(()=>{const snapshot=(e:Event)=>{const q=data?inspectSeries(data.rows,xCol,yCol):null;(e as CustomEvent).detail?.respond?.({name:datasets[0]?.name||data?.headers?.[0]||"科研分析项目",mode,step,data,datasets,xCol,yCol,yCols,colRoles,colNames,zCol,reference,pdfCards,peakSymbols,tol,editor:editorState,quality:q,plotImage:canvas.current?.toDataURL("image/png"),sourceFiles:datasets.map(d=>d.name),parameters:{analysisThreshold,outlierSigma,cleanWindow,spectrumSmoothWindow,peakSnr,xFactor,yFactor,xTransform,yTransform,sourceRef,targetRef,ph,chartStyle,journalTemplate,size,quality,pdfStickMode,pdfLayout,pdfCardGap,showPdfCards,pdfStickWidth}})};
+    const restore=(e:Event)=>{const s=(e as CustomEvent).detail||{};if(s.mode)setMode(s.mode);if(s.step)setStep(s.step);if(s.data)setData(s.data);if(s.datasets)setDatasets(s.datasets);if(Number.isInteger(s.xCol))setXCol(s.xCol);if(Number.isInteger(s.yCol))setYCol(s.yCol);if(s.yCols)setYCols(s.yCols);if(s.colRoles)setColRoles(s.colRoles);if(s.colNames)setColNames(s.colNames);if(Number.isInteger(s.zCol))setZCol(s.zCol);if(s.reference)setReference(s.reference);if(s.pdfCards)setPdfCards(s.pdfCards);if(s.peakSymbols)setPeakSymbols(s.peakSymbols);if(Number.isFinite(s.tol))setTol(s.tol);if(s.editor)applyEditor(s.editor);const p=s.parameters||{};if(Number.isFinite(p.analysisThreshold))setAnalysisThreshold(p.analysisThreshold);if(Number.isFinite(p.outlierSigma))setOutlierSigma(p.outlierSigma);if(Number.isFinite(p.cleanWindow))setCleanWindow(p.cleanWindow);if(Number.isFinite(p.spectrumSmoothWindow))setSpectrumSmoothWindow(p.spectrumSmoothWindow);if(Number.isFinite(p.peakSnr))setPeakSnr(p.peakSnr);if(p.pdfStickMode)setPdfStickMode(p.pdfStickMode);if(p.pdfLayout)setPdfLayout(p.pdfLayout);if(Number.isFinite(p.pdfCardGap))setPdfCardGap(p.pdfCardGap);if(typeof p.showPdfCards==="boolean")setShowPdfCards(p.showPdfCards);if(Number.isFinite(p.pdfStickWidth))setPdfStickWidth(p.pdfStickWidth)};
     const undo=()=>{if(undoStack.current.length<2)return;const current=undoStack.current.pop();redoStack.current.push(current);applyEditor(undoStack.current.at(-1))};const redo=()=>{const next=redoStack.current.pop();if(!next)return;undoStack.current.push(next);applyEditor(next)};const reset=()=>{if(initialEditor.current)applyEditor(initialEditor.current)};
-    addEventListener("sciplot-project-snapshot-request",snapshot);addEventListener("sciplot-project-restore",restore);addEventListener("sciplot-undo",undo);addEventListener("sciplot-redo",redo);addEventListener("sciplot-reset-editor",reset);return()=>{removeEventListener("sciplot-project-snapshot-request",snapshot);removeEventListener("sciplot-project-restore",restore);removeEventListener("sciplot-undo",undo);removeEventListener("sciplot-redo",redo);removeEventListener("sciplot-reset-editor",reset)}},[data,datasets,mode,step,xCol,yCol,yCols,colRoles,colNames,zCol,reference,tol,editorState,analysisThreshold,outlierSigma,cleanWindow,spectrumSmoothWindow,peakSnr,xFactor,yFactor,xTransform,yTransform,sourceRef,targetRef,ph,chartStyle,journalTemplate,size,quality]);
+    addEventListener("sciplot-project-snapshot-request",snapshot);addEventListener("sciplot-project-restore",restore);addEventListener("sciplot-undo",undo);addEventListener("sciplot-redo",redo);addEventListener("sciplot-reset-editor",reset);return()=>{removeEventListener("sciplot-project-snapshot-request",snapshot);removeEventListener("sciplot-project-restore",restore);removeEventListener("sciplot-undo",undo);removeEventListener("sciplot-redo",redo);removeEventListener("sciplot-reset-editor",reset)}},[data,datasets,mode,step,xCol,yCol,yCols,colRoles,colNames,zCol,reference,pdfCards,peakSymbols,tol,editorState,analysisThreshold,outlierSigma,cleanWindow,spectrumSmoothWindow,peakSnr,xFactor,yFactor,xTransform,yTransform,sourceRef,targetRef,ph,chartStyle,journalTemplate,size,quality,pdfStickMode,pdfLayout,pdfCardGap,showPdfCards,pdfStickWidth]);
   const cvCycleCount = useMemo(
     () =>
       mode === "cv" && data ? Math.max(1, ...cvCycleIds(data.rows, xCol)) : 0,
@@ -1363,9 +1403,12 @@ export default function LabSuite({
       );
   }
   async function refFile(e: ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    if (f) setReference(parse(await readTextFile(f)));
+    const files=Array.from(e.target.files||[]);
+    const cards=(await Promise.all(files.map(async(f,i)=>parsePdfCard(await readTextFile(f),f.name,i)))).filter(Boolean) as PdfCard[];
+    if(cards.length){addPdfCards(cards);setReference(null)}
   }
+  const pdfSignature=(card:PdfCard)=>card.rows.map(r=>`${r.theta.toFixed(5)}:${r.intensity.toFixed(3)}`).join("|");
+  const addPdfCards=(cards:PdfCard[])=>setPdfCards(current=>{const seen=new Set(current.map(pdfSignature));const unique=cards.filter(card=>{const key=pdfSignature(card);if(seen.has(key))return false;seen.add(key);return true});return [...current,...unique]});
   function addManual() {
     const headers = [
         "Time",
@@ -2070,6 +2113,9 @@ export default function LabSuite({
     );
   };
   const rangedSeries = useMemo(() => {
+    const allRawY=plotSeries.flatMap(s=>s.p.map(p=>p[1])).filter(Number.isFinite),
+      rawSpan=Math.max(1e-12,(Math.max(...allRawY)-Math.min(...allRawY))||1),
+      autoStep=mode==="xrd"&&xrdStackEnabled&&plotSeries.length>1?rawSpan*xrdStackGap/100:0;
     const out = plotSeries
       .map((a, i) => {
         const k = i + ":" + a.name,
@@ -2104,14 +2150,22 @@ export default function LabSuite({
           }),
           cleanedRaw = assistClean ? raw.filter((_, j) => !flags[j].bad) : raw,
           spectrumMode = ["hplc","xrd","xps","raman","ftir","uvvis","nmr1d","thermal","general"].includes(mode),
-          processed0 = spectrumMode && spectrumSmoothing ? smoothSpectrum(cleanedRaw, spectrumSmoothWindow) : cleanedRaw,
-          processed=processed0.map(p=>[p[0],p[1]+(seriesYOffsets[a.name]||0)] as P),
+          smoothed = spectrumMode && spectrumSmoothing ? smoothSpectrum(cleanedRaw, spectrumSmoothWindow) : cleanedRaw,
+          sampled=smoothed.filter((_,j)=>j%Math.max(1,resampleStep)===0),
+          baselineAdjusted=baselineMode==="minimum"&&sampled.length?(()=>{const mn=Math.min(...sampled.map(p=>p[1]));return sampled.map(p=>[p[0],p[1]-mn] as P)})():baselineMode==="linear"&&sampled.length>1?(()=>{const a=sampled[0],b=sampled.at(-1)!;return sampled.map(p=>[p[0],p[1]-(a[1]+(b[1]-a[1])*(p[0]-a[0])/(b[0]-a[0]||1))] as P)})():sampled,
+          normSubset=normalizationMode.startsWith("range")?baselineAdjusted.filter(p=>(normalizationRange.min===""||p[0]>=+normalizationRange.min)&&(normalizationRange.max===""||p[0]<=+normalizationRange.max)):baselineAdjusted,
+          processed0=(normalizationMode==="max"||normalizationMode==="rangeMax")&&normSubset.length?(()=>{const mx=Math.max(...normSubset.map(p=>Math.abs(p[1])))||1;return baselineAdjusted.map(p=>[p[0],p[1]/mx] as P)})():(normalizationMode==="area"||normalizationMode==="rangeArea")&&normSubset.length>1?(()=>{let area=0;for(let j=1;j<normSubset.length;j++)area+=Math.abs((normSubset[j][1]+normSubset[j-1][1])*(normSubset[j][0]-normSubset[j-1][0])/2);area=area||1;return baselineAdjusted.map(p=>[p[0],p[1]/area] as P)})():baselineAdjusted,
+          scale=seriesYScales[a.name]??1,
+          base=processed0.length?processed0.map(p=>p[1]).sort((u,v)=>u-v)[Math.floor(processed0.length*.12)]:0,
+          displayOffset=(plotSeries.length-1-i)*autoStep+(seriesYOffsets[a.name]||0),
+          processed=processed0.map(p=>[p[0],base+(p[1]-base)*scale+displayOffset] as P),
           scaled = {
             ...a,
             name: legendNames[k]?.trim() || a.name,
             sourceName: a.name,
             p: processed,
             rawP: raw,
+            displayOffset,
             outlierCount: flags.filter((v) => v.bad).length,
           };
         if (!r) return scaled;
@@ -2158,7 +2212,7 @@ export default function LabSuite({
     return reverseSeries ? [...sorted].reverse() : sorted;
   }, [
     plotSeries,
-    seriesRanges,seriesYOffsets,
+    seriesRanges,seriesYOffsets,seriesYScales,xrdStackEnabled,xrdStackGap,
     legendNames,
     quickHidden,
     xFactor,
@@ -2172,6 +2226,7 @@ export default function LabSuite({
     outlierSigma,
     cleanWindow,
     spectrumSmoothing,
+    baselineMode,normalizationMode,normalizationRange,resampleStep,
     spectrumSmoothWindow,
   ]);
   const readingAnalysis = useMemo(
@@ -2392,6 +2447,18 @@ export default function LabSuite({
       ].join("\n"),
     [readingAnalysis],
   );
+  const editableAutoPeaks = useMemo(() => {
+    const tolerance = mode === "xrd" ? 0.12 : Math.max(1e-12, ((+xMax || 1) - (+xMin || 0)) * 0.002);
+    const peaks = readingAnalysis.flatMap((r: any) =>
+      (r.detectedPeaks || []).map((p: any) => ({
+        x: p.x,
+        weight: Math.max(p.prominence || p.height || 1, 1e-30),
+      })),
+    ).filter((p: any) => Number.isFinite(p.x)).sort((a: any,b: any)=>a.x-b.x);
+    const merged: Array<{x:number;weight:number}> = [];
+    peaks.forEach((p:any)=>{const last=merged.at(-1);if(last&&Math.abs(last.x-p.x)<=tolerance){const w=last.weight+p.weight;last.x=(last.x*last.weight+p.x*p.weight)/w;last.weight=w}else merged.push({...p})});
+    return merged.sort((a,b)=>b.weight-a.weight).slice(0,12).sort((a,b)=>a.x-b.x);
+  },[readingAnalysis,mode,xMin,xMax]);
   useEffect(() => {
     const c = canvas.current;
     if (!c) return;
@@ -2408,6 +2475,10 @@ export default function LabSuite({
     g.scale(renderScale, renderScale);
     const bodeAutoLog = mode === "bode" && xTransform === "none",
       all = rangedSeries.flatMap((s) => s.p),
+      scaleSeries = rangedSeries.flatMap((s) => {
+        const offset = s.displayOffset || 0;
+        return s.p.map((p) => [p[0], p[1] - offset] as P);
+      }),
       ySamples = [
         ...all.map((p) => p[1]),
         ...(yMin !== "" ? [+yMin] : []),
@@ -2431,7 +2502,11 @@ export default function LabSuite({
       T = 45,
       B = 115,
       pw = W - L - R,
-      ph = H - T - B;
+      ph = H - T - B,
+      pdfReserve = mode==="xrd"&&showPdfCards&&pdfCards.length
+        ? Math.min(ph*.42,pdfCards.length===1?Math.max(42,pdfCardGap):pdfCards.length*Math.max(20,pdfCardGap)+24)
+        : 0,
+      dataPh = Math.max(ph*.5,ph-pdfReserve);
     let x0 = Math.min(
         ...all.map((p) =>
           bodeAutoLog ? Math.log10(Math.max(p[0], 1e-30)) : p[0],
@@ -2442,8 +2517,8 @@ export default function LabSuite({
           bodeAutoLog ? Math.log10(Math.max(p[0], 1e-30)) : p[0],
         ),
       ),
-      y0 = Math.min(...all.map((p) => p[1])),
-      y1 = Math.max(...all.map((p) => p[1]));
+      y0 = Math.min(...scaleSeries.map((p) => p[1])),
+      y1 = Math.max(...scaleSeries.map((p) => p[1]));
     if (!all.length) {
       x0 = 0;
       x1 = 10;
@@ -2468,7 +2543,7 @@ export default function LabSuite({
         mode === "xps"
           ? L + ((x1 - v) / (x1 - x0 || 1)) * pw
           : L + ((v - x0) / (x1 - x0 || 1)) * pw,
-      sy = (v: number) => T + ph - ((v - y0) / (y1 - y0 || 1)) * ph;
+      sy = (v: number) => T + dataPh - ((v - y0) / (y1 - y0 || 1)) * dataPh;
     plotMap.current = {
       x0,
       x1,
@@ -2477,7 +2552,7 @@ export default function LabSuite({
       L,
       T,
       pw,
-      ph,
+      ph:dataPh,
       log: bodeAutoLog,
       scale: renderScale,
     };
@@ -2851,6 +2926,32 @@ export default function LabSuite({
         }
       }
     });
+    if(mode==="xrd"&&showPdfCards&&pdfCards.length&&!['waterfall','waterfallFill','panel'].includes(chartStyle)){
+      g.save();
+      pdfLabelHits.current=[];
+      const gap=Math.max(20,Math.min(80,pdfCardGap)),singleCard=pdfCards.length===1,bottom=singleCard?T+ph:T+ph-10,maxStick=Math.max(18,gap*.72);
+      g.font=`700 ${Math.max(11,(tick*W)/1080)}px ${font}`;
+      pdfCards.forEach((card,ci)=>{
+        const row=pdfLayout==="shared"?0:pdfCards.length-1-ci,baseline=bottom-row*gap;
+        g.strokeStyle=card.color;g.fillStyle=card.color;g.lineWidth=pdfStickWidth;
+        card.rows.forEach(peak=>{const xx=sx(peak.theta);if(xx<L||xx>L+pw)return;const ratio=pdfStickMode==="uniform"?1:Math.max(.08,Math.min(1,peak.intensity/100));g.beginPath();g.moveTo(xx,baseline);g.lineTo(xx,baseline-maxStick*ratio);g.stroke()});
+        if(!singleCard&&(pdfLayout==="separate"||ci===pdfCards.length-1)){g.globalAlpha=.45;g.beginPath();g.moveTo(L,baseline);g.lineTo(L+pw,baseline);g.stroke();g.globalAlpha=1}
+        if(pdfLabelMode==="plot"){
+          const maxLabelW=Math.min(220,pw*.32),labelText=g.measureText(card.name).width>maxLabelW?card.name.slice(0,Math.max(5,Math.floor(maxLabelW/Math.max(7,tick*.6))-1))+"…":card.name,
+            saved=pdfLabelPositions[card.id],tx=saved?L+pw*saved.x/100:L+pw-12,ty=saved?T+ph*saved.y/100:baseline-maxStick-12,
+            labelW=g.measureText(labelText).width;
+          g.globalAlpha=.9;g.fillStyle="#fff";g.fillRect(tx-labelW-7,ty-15,labelW+11,21);g.globalAlpha=1;
+          g.fillStyle=card.color;g.textAlign="right";g.textBaseline="middle";g.fillText(labelText,tx,ty-4,maxLabelW);
+          pdfLabelHits.current.push({id:card.id,x:tx-labelW-9,y:ty-17,w:labelW+14,h:24});
+        }
+      });
+      g.restore();
+    }
+    if(mode==="xrd"&&peakSymbols.length&&!['waterfall','waterfallFill','panel'].includes(chartStyle)){
+      g.save();g.textAlign="center";g.textBaseline="middle";g.font=`700 ${Math.max(16,(title*W)/900)}px ${font}`;
+      const placed:Array<{x:number;y:number}>=[];
+      peakSymbols.forEach(mark=>{const xx=sx(mark.x);let yy=T+ph*Math.max(0,Math.min(100,mark.y))/100;if(xx<L||xx>L+pw)return;const curveYs=rangedSeries.filter(s=>!s.sourceName?.startsWith("PDF reference")).map(s=>s.p.reduce((best,p)=>Math.abs(p[0]-mark.x)<Math.abs(best[0]-mark.x)?p:best,s.p[0]||[mark.x,y0])).map(p=>sy(p[1])).filter(Number.isFinite);for(let guard=0;guard<8;guard++){const hitCurve=curveYs.find(cy=>Math.abs(cy-yy)<24),hitSymbol=placed.find(p=>Math.abs(p.x-xx)<24&&Math.abs(p.y-yy)<26);if(!hitCurve&&!hitSymbol)break;yy=Math.max(T+18,Math.min(hitCurve??hitSymbol!.y,yy)-28)}placed.push({x:xx,y:yy});g.fillStyle=mark.color;g.strokeStyle="#fff";g.lineWidth=4;g.strokeText(mark.symbol,xx,yy);g.fillText(mark.symbol,xx,yy);if(mark.label){g.font=`700 ${Math.max(10,(tick*W)/1050)}px ${font}`;g.strokeText(mark.label,xx,yy-18);g.fillText(mark.label,xx,yy-18);g.font=`700 ${Math.max(16,(title*W)/900)}px ${font}`}});g.restore();
+    }
     g.restore();
     if(markerLines.length&&!["waterfall","waterfallFill","panel"].includes(chartStyle)){
       g.save();g.lineWidth=Math.max(1.2,frame*.48);g.font=`700 ${Math.max(11,(tick*W)/1080)}px ${font}`;
@@ -2899,7 +3000,7 @@ export default function LabSuite({
         });
         clusters
           .sort((a, b) => b.weight - a.weight)
-          .slice(0, 12)
+          .slice(0, 8)
           .sort((a, b) => a.x - b.x)
           .forEach((p, i) => {
             const xx = sx(p.x);
@@ -2914,7 +3015,7 @@ export default function LabSuite({
             g.fillText(
               `P${i + 1} ${axisText(p.x)}${p.count > 1 ? ` ×${p.count}` : ""}`,
               Math.min(xx + 5, L + pw - 150),
-              T + 8,
+              T + 8 + (i % 3) * Math.max(18, (tick * W) / 900 * 1.25),
             );
           });
       } else readingAnalysis.forEach((r: any) => {
@@ -3092,12 +3193,13 @@ export default function LabSuite({
     }
     if (
       showLegend &&
-      rangedSeries.length &&
+      (rangedSeries.length || (mode==="xrd"&&pdfLabelMode==="legend"&&showPdfCards&&pdfCards.length)) &&
       chartStyle !== "panel" &&
       !["waterfall", "waterfallFill"].includes(chartStyle)
     ) {
-      const scale = legendScale / 100,
-        rows = Math.ceil(rangedSeries.length / legendCols),
+      const legendItems=[...rangedSeries.filter(labelVisible).map(s=>({name:s.name,color:s.color,pdf:false})),...(mode==="xrd"&&pdfLabelMode==="legend"&&showPdfCards?pdfCards.map(c=>({name:c.name,color:c.color,pdf:true})):[])],
+        scale = legendScale / 100,
+        rows = Math.ceil(legendItems.length / legendCols),
         boxW = Math.min(pw * 0.48, legendCols * 240 * scale + 20),
         boxH = rows * 42 * scale + 24,
         baseX = Math.max(
@@ -3111,17 +3213,16 @@ export default function LabSuite({
       legendHit.current = { x: baseX, y: baseY, w: boxW, h: boxH };
       g.fillStyle = "rgba(255,255,255,.96)";
       g.fillRect(baseX, baseY, boxW, boxH);
-      rangedSeries.filter(labelVisible).forEach((s, i) => {
+      legendItems.forEach((s, i) => {
         const col = i % legendCols,
           row = Math.floor(i / legendCols),
           xx = baseX + 12 + (col * (boxW - 24)) / legendCols,
           yy = baseY + 18 + row * 42 * scale;
         g.strokeStyle = s.color;
         g.lineWidth = line;
-        g.beginPath();
-        g.moveTo(xx, yy);
-        g.lineTo(xx + 60 * scale, yy);
+        g.beginPath();g.moveTo(xx,yy);g.lineTo(xx+60*scale,yy);
         g.stroke();
+        if(s.pdf){for(let k=0;k<4;k++){const px0=xx+(10+k*14)*scale;g.beginPath();g.moveTo(px0,yy);g.lineTo(px0,yy-10*scale);g.stroke()}}
         g.fillStyle = "#000";
         g.font = `700 ${((tick * W) / 900) * scale}px ${font}`;
         g.textAlign = "left";
@@ -3224,7 +3325,12 @@ export default function LabSuite({
     );
     g.save();
     g.translate(
-      Math.max(22, L - maxTickWidth - titlePx - 34),
+      Math.max(
+        22,
+        showYTicks
+          ? L - maxTickWidth - titlePx - 34
+          : L - titlePx - (showYTickMarks ? 22 : 12),
+      ),
       T +
         ph -
         (["waterfall", "waterfallFill"].includes(chartStyle)
@@ -3343,6 +3449,15 @@ export default function LabSuite({
     readingAnalysis,
     showAnalysisMarks,
     markerLines,
+    pdfCards,
+    pdfStickMode,
+    pdfLayout,
+    pdfCardGap,
+    showPdfCards,
+    pdfStickWidth,
+    pdfLabelMode,
+    pdfLabelPositions,
+    peakSymbols,
   ]);
   const resultCsv = useMemo(() => {
     if (mode === "eqcm")
@@ -3557,7 +3672,8 @@ export default function LabSuite({
   function plotDown(e: ReactPointerEvent<HTMLCanvasElement>) {
     const p = canvasXY(e),
       h = legendHit.current;
-    if(moveSeries){curveDrag.current={y:p.y,offset:seriesYOffsets[moveSeries]||0};e.currentTarget.setPointerCapture(e.pointerId);return}
+    const pdfHit=pdfLabelHits.current.find(a=>p.x>=a.x&&p.x<=a.x+a.w&&p.y>=a.y&&p.y<=a.y+a.h);
+    if(pdfHit){pdfLabelDrag.current=pdfHit.id;e.currentTarget.setPointerCapture(e.pointerId);return}
     if (
       showLegend &&
       h &&
@@ -3571,12 +3687,15 @@ export default function LabSuite({
       return;
     }
     noteDown(e);
+    if (noteDrag.current !== null) return;
+    if(moveSeries){curveDrag.current={y:p.y,offset:seriesYOffsets[moveSeries]||0};e.currentTarget.setPointerCapture(e.pointerId);return}
     if (noteDrag.current === null) {
       setZoomBox({ x0: p.x, y0: p.y, x1: p.x, y1: p.y });
       e.currentTarget.setPointerCapture(e.pointerId);
     }
   }
   function plotMove(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if(pdfLabelDrag.current!==null){const p=canvasXY(e),m=plotMap.current;if(m){const id=pdfLabelDrag.current;setPdfLabelPositions(v=>({...v,[id]:{x:Math.max(0,Math.min(100,(p.x-m.L)/m.pw*100)),y:Math.max(0,Math.min(100,(p.y-m.T)/m.ph*100))}}))}return}
     if(curveDrag.current&&moveSeries){const p=canvasXY(e),m=plotMap.current;if(m)setSeriesYOffsets(v=>({...v,[moveSeries]:curveDrag.current!.offset-(p.y-curveDrag.current!.y)/m.ph*(m.y1-m.y0)}));return}
     if (legendDrag.current) {
       const p = canvasXY(e),
@@ -3602,6 +3721,7 @@ export default function LabSuite({
     }
   }
   function plotUp(e: ReactPointerEvent<HTMLCanvasElement>) {
+    if(pdfLabelDrag.current!==null){pdfLabelDrag.current=null;return}
     if(curveDrag.current){curveDrag.current=null;return}
     if (legendDrag.current) {
       legendDrag.current = false;
@@ -3637,18 +3757,18 @@ export default function LabSuite({
     const r = c.getBoundingClientRect(),
       px = ((e.clientX - r.left) * c.width) / r.width / m.scale,
       py = ((e.clientY - r.top) * c.height) / r.height / m.scale;
-    let best: { series: string; x: number; y: number; d: number } | null = null;
+    let best: { series: string; x: number; y: number; originalY?:number; d: number } | null = null;
     rangedSeries.forEach((a) =>
       a.p.forEach((p) => {
         const xv = m.log ? Math.log10(Math.max(p[0], 1e-30)) : p[0],
           xx = m.L + ((xv - m.x0) / (m.x1 - m.x0 || 1)) * m.pw,
           yy = m.T + m.ph - ((p[1] - m.y0) / (m.y1 - m.y0 || 1)) * m.ph,
           d = Math.hypot(xx - px, yy - py);
-        if (!best || d < best.d) best = { series: a.name, x: p[0], y: p[1], d };
+        if (!best || d < best.d){const original=plotSeries.find(s=>s.name===a.sourceName)?.p.reduce((q,v)=>Math.abs(v[0]-p[0])<Math.abs(q[0]-p[0])?v:q,[p[0],p[1]] as P);best = { series: a.name, x: p[0], y: p[1], originalY:original?.[1], d }};
       }),
     );
     if (best && best.d < 45)
-      setReadPoint({ series: best.series, x: best.x, y: best.y });
+      setReadPoint({ series: best.series, x: best.x, y: best.y, originalY:best.originalY });
   }
   function resetZoom() {
     setXMin("");
@@ -3656,50 +3776,17 @@ export default function LabSuite({
     setYMin("");
     setYMax("");
   }
-  async function save() {
-    const picker = (globalThis as any).showSaveFilePicker;
-    if (picker) {
-      try {
-        const handle = await picker({
-            suggestedName: `${mode}-plot.png`,
-            types: [
-              { description: "PNG 图片", accept: { "image/png": [".png"] } },
-              { description: "CSV 绘图数据", accept: { "text/csv": [".csv"] } },
-              {
-                description: "TXT 绘图数据",
-                accept: { "text/plain": [".txt"] },
-              },
-            ],
-          }),
-          name = String(handle.name || "").toLowerCase();
-        if (name.endsWith(".csv")) return exportPlotData("csv");
-        if (name.endsWith(".txt")) return exportPlotData("txt");
-        if (canvas.current) {
-          const stream = await handle.createWritable();
-          await stream.write(await canvasPng(canvas.current));
-          await stream.close();
-        }
-        return;
-      } catch (e) {
-        if ((e as Error)?.name === "AbortError") return;
-      }
-    }
-    const choice = (
-      globalThis.prompt(
-        "导出格式：输入 1 导出 PNG，2 导出 CSV，3 导出 TXT",
-        "1",
-      ) || ""
-    )
-      .trim()
-      .toLowerCase();
-    if (choice === "2" || choice === "csv") return exportPlotData("csv");
-    if (choice === "3" || choice === "txt") return exportPlotData("txt");
-    if ((choice === "1" || choice === "png") && canvas.current)
-      return saveBlob(
-        await canvasPng(canvas.current),
-        `${mode}-plot.png`,
-        "Scientific plot",
-      );
+  function clearWorkspace(){
+    if(!globalThis.confirm("清空当前方法的全部数据、参考卡片和绘图编辑？"))return;
+    setData(null);setDatasets([]);setReference(null);setPdfCards([]);setPeakSymbols([]);setNotes([]);setMarkerLines([]);setSeriesYOffsets({});setSeriesYScales({});setPdfLabelPositions({});setQuickHidden([]);setReadPoint(null);setReady(false);setStep(2);
+  }
+  function save() { setExportOpen(true); }
+  async function runMultiExport() {
+    if (exportFormats.includes("png") && canvas.current)
+      await saveBlob(await canvasPng(canvas.current), `${mode}-plot.png`, "Scientific plot");
+    if (exportFormats.includes("csv")) await exportPlotData("csv");
+    if (exportFormats.includes("txt")) await exportPlotData("txt");
+    setExportOpen(false);
   }
   async function exportPlotData(format: "csv" | "txt") {
     const sep = format === "csv" ? "," : "\t",
@@ -3744,6 +3831,18 @@ export default function LabSuite({
       </select>
     </label>
   );
+  const pdfPlotControls=pdfCards.length?<section className="pdf-card-controls plot-pdf-controls">
+    <header><strong>PDF 卡片绘图</strong><span>所有调整即时显示在右侧图谱并随导出保存。</span></header>
+    <label className="inline-check"><input type="checkbox" checked={showPdfCards} onChange={e=>setShowPdfCards(e.target.checked)}/> 显示 PDF 卡片</label>
+    <label>卡片名称<select value={pdfLabelMode} onChange={e=>setPdfLabelMode(e.target.value as "plot"|"legend"|"hidden")}><option value="plot">显示在图旁（可拖动）</option><option value="legend">与图例一起显示</option><option value="hidden">隐藏名称</option></select></label>
+    {pdfLabelMode==="plot"&&<button type="button" onClick={()=>setPdfLabelPositions({})}>重置卡片名称位置</button>}
+    <label>卡片排列<select value={pdfLayout} onChange={e=>setPdfLayout(e.target.value as "separate"|"shared")}><option value="separate">平面错位（默认、不重叠）</option><option value="shared">共用基线彩色叠加</option></select></label>
+    <label>峰棒高度<select value={pdfStickMode} onChange={e=>setPdfStickMode(e.target.value as "intensity"|"uniform")}><option value="intensity">按 I [%] 比例</option><option value="uniform">统一短线高度</option></select></label>
+    <label>峰棒粗细 <strong>{pdfStickWidth.toFixed(1)}px</strong><input type="range" min="1" max="8" step=".5" value={pdfStickWidth} onChange={e=>setPdfStickWidth(+e.target.value)}/></label>
+    {pdfLayout==="separate"&&<label>错位间距 <strong>{pdfCardGap}px</strong><input type="range" min="20" max="80" value={pdfCardGap} onChange={e=>setPdfCardGap(+e.target.value)}/></label>}
+    <div className="pdf-card-list">{pdfCards.map(card=><article key={card.id}><input aria-label="卡片颜色" type="color" value={card.color} onChange={e=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,color:e.target.value}:x))}/><input aria-label="卡片名称" value={card.name} onChange={e=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,name:e.target.value}:x))}/><span>{card.rows.length} 峰</span><button type="button" onClick={()=>setPdfCards(v=>v.filter(x=>x.id!==card.id))}>删除</button></article>)}</div>
+    <section className="peak-symbol-editor"><header><strong>峰位置标记符号</strong><span>自动避让曲线，也可手动修改位置。</span></header><div className="peak-symbol-add"><label>符号<select value={peakSymbolGlyph} onChange={e=>setPeakSymbolGlyph(e.target.value)}>{["★","◆","●","▼","▲","✦"].map(x=><option key={x}>{x}</option>)}</select></label><label>2θ<input type="number" step="any" value={peakSymbolX} onChange={e=>setPeakSymbolX(e.target.value)}/></label><label>纵向 %<input type="number" min="0" max="100" value={peakSymbolY} onChange={e=>setPeakSymbolY(+e.target.value)}/></label><label>颜色<input type="color" value={peakSymbolColor} onChange={e=>setPeakSymbolColor(e.target.value)}/></label><button type="button" onClick={()=>{const x=Number(peakSymbolX);if(!Number.isFinite(x))return;setPeakSymbols(v=>[...v,{id:Date.now(),x,y:peakSymbolY,symbol:peakSymbolGlyph,color:peakSymbolColor,label:""}]);setPeakSymbolX("")}}>添加</button></div>{!!peakSymbols.length&&<div className="peak-symbol-list">{peakSymbols.map(mark=><article key={mark.id}><select value={mark.symbol} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,symbol:e.target.value}:x))}>{["★","◆","●","▼","▲","✦"].map(x=><option key={x}>{x}</option>)}</select><input aria-label="2θ 位置" type="number" step="any" value={mark.x} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,x:+e.target.value}:x))}/><input aria-label="纵向位置" type="number" min="0" max="100" value={mark.y} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,y:+e.target.value}:x))}/><input aria-label="标记标签" value={mark.label} placeholder="标签" onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,label:e.target.value}:x))}/><input aria-label="符号颜色" type="color" value={mark.color} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,color:e.target.value}:x))}/><button type="button" onClick={()=>setPeakSymbols(v=>v.filter(x=>x.id!==mark.id))}>删除</button></article>)}</div>}</section>
+  </section>:null;
   return (
     <section className={`lab-suite wizard step-${step}`}>
       <div className="wizard-head">
@@ -3887,10 +3986,11 @@ export default function LabSuite({
             </div>
             <div className="order-settings">
               <strong>自定义方法顺序</strong>
-              <p>使用上移/下移调整首页卡片顺序，设置会自动保存在当前浏览器。</p>
+              <p>拖动卡片或使用上移/下移调整首页顺序，设置会自动保存在当前浏览器。</p>
               <div>
                 {orderedModes.map(([id, name], index) => (
-                  <article key={id}>
+                  <article key={id} draggable onDragStart={e=>e.dataTransfer.setData("text/sciplot-mode",id)} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();const from=e.dataTransfer.getData("text/sciplot-mode");if(!from||from===id)return;setHomeOrder(order=>{const next=order.filter(x=>x!==from),at=next.indexOf(id);next.splice(at,0,from);localStorage.setItem("scientific-method-order",JSON.stringify(next));return next})}}>
+                    <i className="drag-grip" aria-hidden>⋮⋮</i>
                     <span>{index + 1}</span>
                     <strong>
                       {homeLanguage === "zh" ? HOME_ZH[id]?.[0] || name : name}
@@ -3927,6 +4027,7 @@ export default function LabSuite({
           </div>
           <div className="page-actions page-actions-top">
             <button onClick={() => setStep(1)}>&larr; 更换分析方法</button>
+            <button type="button" onClick={()=>globalThis.dispatchEvent(new CustomEvent("sciplot-project-center",{detail:"open"}))}>打开项目文件</button>
             <button
               className="primary"
               disabled={!data?.rows.length}
@@ -3972,6 +4073,8 @@ export default function LabSuite({
                 <div className="success">
                   Loaded {datasets.length} file(s),{" "}
                   {datasets.reduce((n, d) => n + d.rows.length, 0)} rows
+                  <details className="loaded-files"><summary>查看已导入文件</summary>{datasets.map((d,i)=><div key={i}><span>{d.name}</span><b>{d.rows.length} 行</b></div>)}</details>
+                  <button type="button" className="danger-quiet" onClick={()=>{setData(null);setDatasets([]);setPaste("");setReady(false);setImportError("")}}>清空实验数据</button>
                 </div>
               )}
               {datasets.some((d) => d.meta?.length) && (
@@ -4934,9 +5037,28 @@ export default function LabSuite({
               {mode === "xrd" && (
                 <>
                   <label className="drop-input">
-                    PDF card peak table
-                    <input type="file" accept=".txt,.csv" onChange={refFile} />
+                    PDF 卡片峰表（支持多选）
+                    <input type="file" multiple accept=".txt,.csv,.dat" onChange={refFile} />
                   </label>
+                  <p className="note">支持 No. / h / k / l / d [Å] / 2Theta [deg] / I [%] 格式。导入后自动绘制论文常用的底部参考峰棒图。</p>
+                  <section className="pdf-paste-card">
+                    <header><strong>或直接粘贴 PDF 卡片数据</strong><span>先选择数量，再分别粘贴；相同峰表会自动去重</span></header>
+                    {pdfPasteBlocks.length>1&&<div className="paste-block-remove"><span>删除粘贴块</span>{pdfPasteBlocks.map((_,i)=><button type="button" key={i} onClick={()=>{setPdfPasteBlocks(v=>v.filter((_,j)=>j!==i));setPdfPasteCount(v=>Math.max(1,v-1))}}>卡片 {i+1} ×</button>)}</div>}
+                    <label>本次粘贴数量<select value={pdfPasteCount} onChange={e=>{const count=+e.target.value;setPdfPasteCount(count);setPdfPasteBlocks(v=>Array.from({length:count},(_,i)=>v[i]||{name:`PDF 卡片 ${i+1}`,text:""}))}}>{Array.from({length:8},(_,i)=><option key={i+1} value={i+1}>{i+1} 张</option>)}</select></label>
+                    <div className="pdf-paste-grid">{pdfPasteBlocks.map((block,i)=><article key={i}><strong>卡片 {i+1}</strong><input value={block.name} onChange={e=>setPdfPasteBlocks(v=>v.map((x,j)=>j===i?{...x,name:e.target.value}:x))} placeholder="例如 Ni₃S₂ · PDF 44-1418"/><textarea value={block.text} onChange={e=>{setPdfPasteBlocks(v=>v.map((x,j)=>j===i?{...x,text:e.target.value}:x));setPdfPasteError("")}} placeholder={"No. h k l d [A] 2Theta[deg] I [%]\n1 1 1 1 2.01207 45.019 100.0"}/></article>)}</div>
+                    {pdfPasteError&&<p className="input-error">{pdfPasteError}</p>}
+                    {pdfPasteBlocks.some(b=>b.text.trim())&&<div className="pdf-parse-preview">{pdfPasteBlocks.map((b,i)=>{const c=parsePdfCard(b.text,b.name,i);return <span key={i} className={c?"valid":"invalid"}>卡片 {i+1}：{c?"识别 "+c.rows.length+" 个峰":"尚未识别有效 2θ / I 列"}</span>})}</div>}
+                    <button type="button" onClick={()=>{const cards=pdfPasteBlocks.map((b,i)=>parsePdfCard(b.text,b.name,pdfCards.length+i)).filter(Boolean) as PdfCard[];if(cards.length!==pdfPasteBlocks.length){setPdfPasteError("部分卡片没有识别到有效峰表，请确认每行包含 No.、h、k、l、d、2Theta 和 I 共 7 个数字。");return}addPdfCards(cards);setReference(null);setPdfPasteBlocks(v=>v.map((_,i)=>({name:`PDF 卡片 ${i+1}`,text:""})));setPdfPasteError("")}}>解析全部并加入绘图</button>
+                  </section>
+                  {false&&<section className="pdf-card-controls">
+                    <label className="inline-check"><input type="checkbox" checked={showPdfCards} onChange={e=>setShowPdfCards(e.target.checked)}/> 绘图中显示 PDF 卡片</label>
+                    <label>卡片排列<select value={pdfLayout} onChange={e=>setPdfLayout(e.target.value as "separate"|"shared")}><option value="separate">独立基线平移对比</option><option value="shared">共用基线彩色叠加</option></select></label>
+                    <label>峰棒高度<select value={pdfStickMode} onChange={e=>setPdfStickMode(e.target.value as "intensity"|"uniform")}><option value="intensity">按 I [%] 比例</option><option value="uniform">统一短线高度</option></select></label>
+                    <label>峰棒粗细 <strong>{pdfStickWidth.toFixed(1)}px</strong><input type="range" min="1" max="8" step=".5" value={pdfStickWidth} onChange={e=>setPdfStickWidth(+e.target.value)}/></label>
+                    {pdfLayout==="separate"&&<label>卡片间距 <strong>{pdfCardGap}px</strong><input type="range" min="20" max="80" value={pdfCardGap} onChange={e=>setPdfCardGap(+e.target.value)}/></label>}
+                    <div className="pdf-card-list">{pdfCards.map((card,i)=><article key={card.id}><input aria-label="卡片颜色" type="color" value={card.color} onChange={e=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,color:e.target.value}:x))}/><input aria-label="卡片名称" value={card.name} onChange={e=>setPdfCards(v=>v.map(x=>x.id===card.id?{...x,name:e.target.value}:x))}/><span>{card.rows.length} 个峰</span><button type="button" onClick={()=>setPdfCards(v=>v.filter(x=>x.id!==card.id))}>删除</button></article>)}</div>
+                    <section className="peak-symbol-editor"><header><strong>峰位置标记符号</strong><span>位置使用 2θ 与图内纵向百分比，可随时修改。</span></header><div className="peak-symbol-add"><label>符号<select value={peakSymbolGlyph} onChange={e=>setPeakSymbolGlyph(e.target.value)}><option>★</option><option>◆</option><option>●</option><option>▼</option><option>▲</option><option>✦</option></select></label><label>2θ 位置<input type="number" step="any" value={peakSymbolX} onChange={e=>setPeakSymbolX(e.target.value)}/></label><label>纵向位置 %<input type="number" min="0" max="100" value={peakSymbolY} onChange={e=>setPeakSymbolY(+e.target.value)}/></label><label>颜色<input type="color" value={peakSymbolColor} onChange={e=>setPeakSymbolColor(e.target.value)}/></label><button type="button" onClick={()=>{const x=Number(peakSymbolX);if(!Number.isFinite(x))return;setPeakSymbols(v=>[...v,{id:Date.now(),x,y:peakSymbolY,symbol:peakSymbolGlyph,color:peakSymbolColor,label:""}]);setPeakSymbolX("")}}>添加符号</button></div>{!!peakSymbols.length&&<div className="peak-symbol-list">{peakSymbols.map(mark=><article key={mark.id}><select value={mark.symbol} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,symbol:e.target.value}:x))}><option>★</option><option>◆</option><option>●</option><option>▼</option><option>▲</option><option>✦</option></select><input aria-label="2θ 位置" type="number" step="any" value={mark.x} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,x:+e.target.value}:x))}/><input aria-label="纵向位置" type="number" min="0" max="100" value={mark.y} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,y:+e.target.value}:x))}/><input aria-label="标记标签" value={mark.label} placeholder="标签（可选）" onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,label:e.target.value}:x))}/><input aria-label="符号颜色" type="color" value={mark.color} onChange={e=>setPeakSymbols(v=>v.map(x=>x.id===mark.id?{...x,color:e.target.value}:x))}/><button type="button" onClick={()=>setPeakSymbols(v=>v.filter(x=>x.id!==mark.id))}>删除</button></article>)}</div>}</section>
+                  </section>}
                   <label>
                     2&theta; tolerance (&deg;)
                     <input
@@ -4946,9 +5068,10 @@ export default function LabSuite({
                       onChange={(e) => setTol(+e.target.value)}
                     />
                   </label>
-                  {reference && (
+                  {(reference||pdfCards.length>0) && (
                     <div className="success">
-                      Reference peaks: {reference.rows.length}
+                      已载入 {pdfCards.length||1} 张 PDF 卡片 · {pdfCards.reduce((n,c)=>n+c.rows.length,0)||(reference?.rows.length||0)} 个参考峰
+                      <button type="button" className="danger-quiet" onClick={()=>{setPdfCards([]);setReference(null);setPdfPasteError("")}}>清空 PDF 卡片</button>
                     </div>
                   )}
                 </>
@@ -5215,9 +5338,12 @@ export default function LabSuite({
               <span>{MODES.find((m) => m[0] === mode)?.[1]}</span>
             </div>
           </div>
-          <div className="plot-layout">
-            <aside>
-              <h3>绘图设置</h3>
+          <div className="plot-layout" style={{"--plot-sidebar-width":`${plotSidebarWidth}px`} as CSSProperties}>
+            <aside className="plot-settings-sidebar">
+              <div className="plot-sidebar-resizer" role="separator" aria-label="拖动调整设置栏宽度" onPointerDown={e=>{sidebarResize.current={x:e.clientX,width:plotSidebarWidth};e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(sidebarResize.current)setPlotSidebarWidth(Math.max(280,Math.min(600,sidebarResize.current.width+e.clientX-sidebarResize.current.x)))}} onPointerUp={()=>{sidebarResize.current=null}} />
+              <button className="primary plot-export-top" onClick={save}>导出 PNG / CSV / TXT</button>
+              <button className="project-file-save" type="button" onClick={()=>globalThis.dispatchEvent(new CustomEvent("sciplot-project-center",{detail:"save"}))}>保存项目文件</button>
+              <div className="plot-settings-head"><h3>绘图设置</h3><button type="button" className="danger-quiet" onClick={clearWorkspace}>一键清空</button></div>
               <fieldset className="journal-template">
                 <legend>期刊绘图模板</legend>
                 <label>
@@ -5271,6 +5397,8 @@ export default function LabSuite({
                   自动优化当前图
                 </button>
               </div>
+              {mode==="xrd"&&pdfPlotControls}
+              {mode==="xrd"&&rangedSeries.length>1&&<fieldset className="xrd-stack-controls"><legend>XRD 曲线错位与峰高</legend><label className="inline-check"><input type="checkbox" checked={xrdStackEnabled} onChange={e=>setXrdStackEnabled(e.target.checked)}/> 默认平面错位显示</label>{xrdStackEnabled&&<label>曲线间距 <strong>{xrdStackGap}%</strong><input type="range" min="5" max="100" value={xrdStackGap} onChange={e=>setXrdStackGap(+e.target.value)}/></label>}<div className="compact-actions"><button type="button" onClick={()=>{setXrdStackEnabled(true);setSeriesYOffsets({});setPdfLabelPositions({})}}>自动整理全部曲线</button><button type="button" onClick={()=>{setSeriesYScales({});setSeriesYOffsets({})}}>恢复原始峰高</button></div><p className="field-help">峰高缩放只改变显示，不改动原始数据；也可在画布中拖动所选曲线。</p><div className="series-height-list">{plotSeries.map(s=><article key={s.name}><span title={s.name}>{s.name}</span><label>峰高<input type="range" min="0.2" max="5" step="0.1" value={seriesYScales[s.name]??1} onChange={e=>setSeriesYScales(v=>({...v,[s.name]:+e.target.value}))}/><b>{(seriesYScales[s.name]??1).toFixed(1)}×</b></label><button type="button" onClick={()=>{setSeriesYScales(v=>({...v,[s.name]:1}));setSeriesYOffsets(v=>({...v,[s.name]:0}))}}>重置</button></article>)}</div></fieldset>}
               <label>
                 绘图类型
                 <select
@@ -6170,9 +6298,22 @@ export default function LabSuite({
                   <small>{regions.length || 1} integration region(s)</small>
                 </div>
               )}
-              <button className="primary" onClick={save}>
-                Export PNG
-              </button>
+              {exportOpen && (
+                <div className="export-modal-backdrop" role="presentation" onPointerDown={(e)=>{if(e.target===e.currentTarget)setExportOpen(false)}}>
+                  <section className="export-modal" role="dialog" aria-modal="true" aria-labelledby="export-title">
+                    <header><div><span>EXPORT</span><h3 id="export-title">选择导出内容</h3></div><button type="button" aria-label="关闭" onClick={()=>setExportOpen(false)}>×</button></header>
+                    <p>可同时选择多个格式，系统会依次保存。</p>
+                    <div className="export-format-list">
+                      {[
+                        ["png","PNG","高清科研图谱","保留当前画布、标线与文本"],
+                        ["csv","CSV","结构化绘图数据","适合表格软件与二次分析"],
+                        ["txt","TXT","制表符文本数据","适合科研软件直接导入"],
+                      ].map(([value,title,desc,hint])=><label key={value} className={exportFormats.includes(value)?"selected":""}><input type="checkbox" checked={exportFormats.includes(value)} onChange={()=>setExportFormats(v=>v.includes(value)?v.filter(x=>x!==value):[...v,value])}/><strong>{title}</strong><span>{desc}<small>{hint}</small></span></label>)}
+                    </div>
+                    <footer><button type="button" onClick={()=>setExportOpen(false)}>取消</button><button type="button" className="primary" disabled={!exportFormats.length} onClick={runMultiExport}>导出所选 {exportFormats.length} 项</button></footer>
+                  </section>
+                </div>
+              )}
             </aside>
             <section className="canvas-card">
               <div className="plot-quickbar">
@@ -6227,7 +6368,7 @@ export default function LabSuite({
                     {readPoint && (
                       <strong>
                         {readPoint.series}: X = {readPoint.x.toPrecision(7)}, Y
-                        = {readPoint.y.toPrecision(7)}
+                        = {readPoint.y.toPrecision(7)}{Number.isFinite(readPoint.originalY)&&Math.abs((readPoint.originalY||0)-readPoint.y)>1e-12?`（原始 Y = ${readPoint.originalY!.toPrecision(7)}）`:""}
                       </strong>
                     )}
                   </div>
@@ -6251,9 +6392,9 @@ export default function LabSuite({
                       </label>
                     </div>
                     <section className="marker-editor">
-                      <header><strong>自定义标记线</strong><span>适用于 XRD 及全部二维曲线，导出图片会保留。</span></header>
+                      <header><div><strong>峰线与自定义标记</strong><span>自动寻峰结果可转为手动标记，再逐条移动、命名或删除。</span></div>{!!editableAutoPeaks.length&&<button type="button" onClick={()=>{setMarkerLines(current=>{const additions=editableAutoPeaks.filter(p=>!current.some(m=>m.axis==="x"&&Math.abs(m.value-p.x)<1e-9)).map((p,i)=>({id:Date.now()+i,axis:"x" as const,value:+p.x.toPrecision(10),style:"dashed" as const,color:"#087c91",label:`P${i+1}`}));return [...current,...additions]});setShowAnalysisMarks(false)}}>载入自动峰线（{editableAutoPeaks.length}）</button>}</header>
                       <div className="marker-inputs"><label>方向<select value={markerAxis} onChange={e=>setMarkerAxis(e.target.value as "x"|"y")}><option value="x">纵线（X）</option><option value="y">横线（Y）</option></select></label><label>{markerAxis.toUpperCase()} 读数<input type="number" step="any" value={markerValue} onChange={e=>setMarkerValue(e.target.value)} placeholder="输入坐标"/></label><label>线型<select value={markerStyle} onChange={e=>setMarkerStyle(e.target.value as MarkerLine["style"])}><option value="solid">实线</option><option value="dashed">虚线</option><option value="dotted">点线</option></select></label><label>颜色<input type="color" value={markerColor} onChange={e=>setMarkerColor(e.target.value)}/></label><label>标签<input value={markerLabel} onChange={e=>setMarkerLabel(e.target.value)} placeholder="可选"/></label><button type="button" onClick={()=>{const value=Number(markerValue);if(!Number.isFinite(value))return;setMarkerLines(v=>[...v,{id:Date.now(),axis:markerAxis,value,style:markerStyle,color:markerColor,label:markerLabel}]);setMarkerValue("");setMarkerLabel("")}}>插入标记线</button></div>
-                      {!!markerLines.length&&<div className="marker-list">{markerLines.map(m=><article key={m.id}><i style={{background:m.color}}/><span>{m.axis==="x"?"纵线 X":"横线 Y"} = {m.value} · {m.style==="solid"?"实线":m.style==="dashed"?"虚线":"点线"}{m.label?` · ${m.label}`:""}</span><button type="button" onClick={()=>setMarkerLines(v=>v.filter(x=>x.id!==m.id))}>删除</button></article>)}</div>}
+                      {!!markerLines.length&&<div className="marker-list editable">{markerLines.map(m=><article key={m.id}><i style={{background:m.color}}/><select aria-label="方向" value={m.axis} onChange={e=>setMarkerLines(v=>v.map(x=>x.id===m.id?{...x,axis:e.target.value as "x"|"y"}:x))}><option value="x">纵线 X</option><option value="y">横线 Y</option></select><input aria-label="标记坐标" type="number" step="any" value={m.value} onChange={e=>{const value=Number(e.target.value);if(Number.isFinite(value))setMarkerLines(v=>v.map(x=>x.id===m.id?{...x,value}:x))}}/><input aria-label="标记名称" value={m.label} placeholder="标签" onChange={e=>setMarkerLines(v=>v.map(x=>x.id===m.id?{...x,label:e.target.value}:x))}/><select aria-label="线型" value={m.style} onChange={e=>setMarkerLines(v=>v.map(x=>x.id===m.id?{...x,style:e.target.value as MarkerLine["style"]}:x))}><option value="solid">实线</option><option value="dashed">虚线</option><option value="dotted">点线</option></select><input aria-label="颜色" type="color" value={m.color} onChange={e=>setMarkerLines(v=>v.map(x=>x.id===m.id?{...x,color:e.target.value}:x))}/><button type="button" onClick={()=>setMarkerLines(v=>v.filter(x=>x.id!==m.id))}>删除</button></article>)}</div>}
                     </section>
                     <div className="assist-qc">
                       <label className="inline-check">
@@ -6287,6 +6428,10 @@ export default function LabSuite({
                         />
                       </label>
                       {["hplc","xrd","xps","raman","ftir","uvvis","nmr1d","thermal","general"].includes(mode) && <>
+                        <label>基线处理<select value={baselineMode} onChange={e=>setBaselineMode(e.target.value as typeof baselineMode)}><option value="none">不处理（原始基线）</option><option value="minimum">扣除最小值</option><option value="linear">首尾线性基线</option></select></label>
+                        <label>归一化<select value={normalizationMode} onChange={e=>setNormalizationMode(e.target.value as typeof normalizationMode)}><option value="none">不归一化</option><option value="max">最大绝对值归一化</option><option value="area">面积归一化</option><option value="rangeMax">指定区间最大值</option><option value="rangeArea">指定区间面积</option></select></label>
+                        {normalizationMode.startsWith("range")&&<div className="range-grid"><label>区间起点<input type="number" step="any" value={normalizationRange.min} onChange={e=>setNormalizationRange(v=>({...v,min:e.target.value}))}/></label><label>区间终点<input type="number" step="any" value={normalizationRange.max} onChange={e=>setNormalizationRange(v=>({...v,max:e.target.value}))}/></label></div>}
+                        <label>重采样步长 <strong>{resampleStep}</strong><input type="range" min="1" max="20" value={resampleStep} onChange={e=>setResampleStep(+e.target.value)}/></label>
                         <label className="inline-check">
                           <input type="checkbox" checked={spectrumSmoothing} onChange={(e)=>setSpectrumSmoothing(e.target.checked)} />
                           Savitzky–Golay 平滑
@@ -6300,6 +6445,7 @@ export default function LabSuite({
                           <input type="number" min="2" max="20" step="0.5" value={peakSnr} onChange={(e)=>setPeakSnr(+e.target.value)} />
                         </label>
                         <button type="button" onClick={()=>{const preset=mode==="xrd"?{w:5,s:3.5}:mode==="uvvis"?{w:11,s:4}:mode==="ftir"?{w:9,s:4}:{w:7,s:4};setSpectrumSmoothing(true);setSpectrumSmoothWindow(preset.w);setPeakSnr(preset.s)}}>应用当前谱图推荐参数</button>
+                        <button type="button" onClick={()=>{setBaselineMode("none");setNormalizationMode("none");setResampleStep(1);setSpectrumSmoothing(false);setAssistClean(false);setSeriesYScales({});setSeriesYOffsets({})}}>恢复全部原始显示</button>
                       </>}
                       <label>
                         反应体系

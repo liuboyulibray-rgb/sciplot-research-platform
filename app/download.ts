@@ -9,10 +9,11 @@ export async function saveBlob(blob: Blob, suggestedName: string, description = 
   if (picker) {
     try {
       const extension = suggestedName.includes(".") ? `.${suggestedName.split(".").pop()}` : "";
-      const handle = await picker({
-        suggestedName,
-        types: [{description, accept: {[blob.type || "application/octet-stream"]: extension ? [extension] : []}}],
-      });
+      const mime = (blob.type || "application/octet-stream").split(";", 1)[0];
+      const options = extension
+        ? {suggestedName, types: [{description, accept: {[mime]: [extension]}}]}
+        : {suggestedName, types: []};
+      const handle = await picker(options);
       const writable = await handle.createWritable();
       await writable.write(blob);
       await writable.close();
@@ -31,6 +32,15 @@ export async function saveBlob(blob: Blob, suggestedName: string, description = 
   anchor.remove();
   globalThis.setTimeout(() => URL.revokeObjectURL(url), 1500);
   return true;
+}
+
+export async function saveText(
+  text: string,
+  suggestedName: string,
+  type = "application/json;charset=utf-8",
+  description = "File",
+) {
+  return saveBlob(new Blob([text], {type}), suggestedName, description);
 }
 
 export function canvasPng(canvas: HTMLCanvasElement) {

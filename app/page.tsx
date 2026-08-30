@@ -4,6 +4,7 @@ import StandardMixAnalyzer from "./StandardMixAnalyzer";
 import HplcCalibrationAnalyzer from "./HplcCalibrationAnalyzer";
 import { canvasPng, saveBlob } from "./download";
 import {
+  CSSProperties,
   ChangeEvent,
   PointerEvent as ReactPointerEvent,
   useEffect,
@@ -174,9 +175,15 @@ export default function Page() {
     [yLabel, setYLabel] = useState("Intensity (mV)"),
     [xFactor, setXFactor] = useState(1),
     [yFactor, setYFactor] = useState(1),
+    [hplcSidebarWidth, setHplcSidebarWidth] = useState(360),
     [status, setStatus] = useState("上传 LabSolutions 导出的 TXT 文件开始绘图");
   useEffect(()=>{const switchWorkspace=(e:Event)=>{if(String((e as CustomEvent).detail||"")!=="hplc")setShowHplc(false)};globalThis.addEventListener("sciplot-open",switchWorkspace);return()=>globalThis.removeEventListener("sciplot-open",switchWorkspace)},[]);
   const canvas = useRef<HTMLCanvasElement>(null),
+    hplcHistory=useRef<Array<{styles:Record<string,Style>;bounds:Bounds}>>([]),
+    hplcRedo=useRef<Array<{styles:Record<string,Style>;bounds:Bounds}>>([]),
+    hplcApplying=useRef(false),
+    hplcSidebarResize=useRef<{x:number;width:number}|null>(null),
+    hplcProjectFile=useRef<HTMLInputElement>(null),
     hits = useRef<{ id: string; x: number; y: number; w: number; h: number }[]>(
       [],
     ),
@@ -184,6 +191,8 @@ export default function Page() {
   useEffect(() => {
     globalThis.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   }, [showHplc]);
+  useEffect(()=>{const saved=Number(localStorage.getItem("sciplot-hplc-sidebar-width"));if(Number.isFinite(saved)&&saved>=280)setHplcSidebarWidth(Math.min(640,saved))},[]);
+  useEffect(()=>{localStorage.setItem("sciplot-hplc-sidebar-width",String(hplcSidebarWidth))},[hplcSidebarWidth]);
   const waves = useMemo(
       () => [...new Set(traces.map((t) => t.wavelength))].sort((a, b) => a - b),
       [traces],
@@ -433,7 +442,16 @@ export default function Page() {
       /\.(txt|raw)$/i.test(f.name),
     );
     let p: Trace[] = [];
-    for (const f of files) p.push(...parseText(await f.text(), f.name));
+    const failed: string[] = [];
+    for (const f of files) {
+      try {
+        const parsed = parseText(await f.text(), f.name);
+        if (parsed.length) p.push(...parsed);
+        else failed.push(f.name);
+      } catch {
+        failed.push(f.name);
+      }
+    }
     const s: Record<string, Style> = {};
     p.forEach(
       (t, i) =>
@@ -458,9 +476,10 @@ export default function Page() {
     setGroup(p.find((t) => t.wavelength === w)?.group || "");
     setStatus(
       p.length
-        ? `已读取 ${files.length} 个文件，提取 ${p.length} 条波段曲线`
+        ? `已读取 ${files.length - failed.length} 个文件，提取 ${p.length} 条波段曲线${failed.length ? `；${failed.length} 个文件未识别` : ""}`
         : "没有识别到可绘制数据；二进制 RAW 请先导出为文本格式",
     );
+    e.target.value = "";
   }
   const edit = (id: string, p: Partial<Style>) =>
     setStyles((s) => ({ ...s, [id]: { ...s[id], ...p } }));
@@ -495,6 +514,14 @@ export default function Page() {
   }
   const setB = (k: keyof Bounds, v: string) =>
     setBounds((b) => ({ ...b, [k]: +v }));
+  useEffect(()=>{if(hplcApplying.current)return;const snap={styles,bounds},last=hplcHistory.current.at(-1);if(JSON.stringify(last)!==JSON.stringify(snap)){hplcHistory.current.push(snap);if(hplcHistory.current.length>50)hplcHistory.current.shift();hplcRedo.current=[]}},[styles,bounds]);
+  const restoreHplcEdit=(s:{styles:Record<string,Style>;bounds:Bounds})=>{hplcApplying.current=true;setStyles(s.styles);setBounds(s.bounds);queueMicrotask(()=>{hplcApplying.current=false})};
+  const clearHplc=()=>{if(!confirm("清空 HPLC 工作区的全部曲线和设置？"))return;setTraces([]);setStyles({});setBounds(empty);setStatus("上传 LabSolutions 导出的 TXT 文件开始绘图")};
+  const hplcSnapshot=()=>({kind:"sciplot-hplc",version:1,savedAt:new Date().toISOString(),traces,styles,wave,group,bounds,font,tick,title,lineW,frameW,plotStyle,plotSize,normalization,showYTickLabels,showYTickMarks,xLabel,yLabel,xFactor,yFactor});
+  const applyHplcProject=(s:any)=>{setTraces(s.traces||[]);setStyles(s.styles||{});setWave(s.wave||265);setGroup(s.group||"");setBounds(s.bounds||empty);setFont(s.font||"Arial");setTick(s.tick||16);setTitle(s.title||18);setLineW(s.lineW||3);setFrameW(s.frameW||3);setPlotStyle(s.plotStyle||"line");setPlotSize(s.plotSize||"1200x900");setNormalization(s.normalization||"none");setShowYTickLabels(s.showYTickLabels!==false);setShowYTickMarks(s.showYTickMarks!==false);setXLabel(s.xLabel||"Retention Time (min)");setYLabel(s.yLabel||"Intensity (mV)");setXFactor(s.xFactor||1);setYFactor(s.yFactor||1)};
+  const saveHplcProject=async()=>{const snapshot=hplcSnapshot();localStorage.setItem("sciplot-hplc-workspace",JSON.stringify(snapshot));await saveBlob(new Blob([JSON.stringify(snapshot,null,2)],{type:"application/json"}),`HPLC-${group||"project"}-${Date.now()}.sciplot.json`,"SciPlot project")};
+  const loadHplcProject=async(e:ChangeEvent<HTMLInputElement>)=>{const f=e.target.files?.[0];if(!f)return;try{const raw=JSON.parse(await f.text());const s=raw.snapshot||raw;if(!Array.isArray(s.traces))throw Error();applyHplcProject(s);setStatus(`已打开项目文件：${f.name}`)}catch{setStatus("无法识别该项目文件，请选择 HPLC .sciplot.json 文件")}e.target.value=""};
+  const openHplcProject=()=>{try{const s=JSON.parse(localStorage.getItem("sciplot-hplc-workspace")||"null");if(!s)return;applyHplcProject(s);setStatus("已恢复浏览器中保存的 HPLC 项目")}catch{setStatus("项目恢复失败")}};
   return (
     <main>
       {showHplc && (
@@ -518,6 +545,7 @@ export default function Page() {
               <strong>HPLC 标准曲线</strong>
               <span>标准样积分、线性方程、R² 与曲线绘制</span>
             </summary>
+            <div className="workspace-actions"><button onClick={()=>dispatchEvent(new CustomEvent("sciplot-calibration-action",{detail:"save"}))}>保存项目</button><button onClick={()=>dispatchEvent(new CustomEvent("sciplot-calibration-action",{detail:"open"}))}>打开项目</button><button className="danger-quiet" onClick={()=>confirm("清空标准曲线工作区？")&&dispatchEvent(new CustomEvent("sciplot-calibration-action",{detail:"clear"}))}>一键清空</button></div>
             <HplcCalibrationAnalyzer />
           </details>
         </section>
@@ -562,12 +590,16 @@ export default function Page() {
               }
             </span>
           </label>
+          <div className="hplc-project-open"><button type="button" onClick={()=>hplcProjectFile.current?.click()}>打开项目文件</button><button type="button" onClick={openHplcProject}>恢复浏览器项目</button><input ref={hplcProjectFile} hidden type="file" accept=".json,.sciplot.json" onChange={loadHplcProject}/><span>选择保存的 .sciplot.json，恢复原始数据、参数和绘图编辑。</span></div>
           <section className="status">{status}</section>
           {traces.length > 0 && (
             <>
-              <div className="workspace">
-                <aside className="controls">
-                  <h2>绘图设置</h2>
+              <div className="workspace hplc-plot-layout" style={{"--hplc-settings-width":`${hplcSidebarWidth}px`} as CSSProperties}>
+                <aside className="controls plot-settings-sidebar">
+                  <div className="plot-sidebar-resizer" role="separator" aria-label="拖动调整设置栏宽度" onPointerDown={e=>{hplcSidebarResize.current={x:e.clientX,width:hplcSidebarWidth};e.currentTarget.setPointerCapture(e.pointerId)}} onPointerMove={e=>{if(hplcSidebarResize.current)setHplcSidebarWidth(Math.max(280,Math.min(640,hplcSidebarResize.current.width+e.clientX-hplcSidebarResize.current.x)))}} onPointerUp={()=>{hplcSidebarResize.current=null}} />
+                  <button className="primary plot-export-top" onClick={exportPng} disabled={!active.length}>导出 PNG</button>
+                  <div className="workspace-tool-head"><h2>绘图设置</h2><button type="button" className="danger-quiet" onClick={clearHplc}>一键清空</button></div>
+                  <div className="workspace-actions"><button type="button" onClick={saveHplcProject}>保存项目文件</button><button type="button" onClick={()=>{if(hplcHistory.current.length<2)return;const now=hplcHistory.current.pop();if(now)hplcRedo.current.push(now);const prev=hplcHistory.current.at(-1);if(prev)restoreHplcEdit(prev)}}>撤销</button><button type="button" onClick={()=>{const next=hplcRedo.current.pop();if(!next)return;hplcHistory.current.push(next);restoreHplcEdit(next)}}>重做</button></div>
                   <label>
                     波段
                     <select
@@ -751,13 +783,31 @@ export default function Page() {
                       </label>
                     </div>
                   </fieldset>
-                  <button
-                    className="primary"
-                    onClick={exportPng}
-                    disabled={!active.length}
-                  >
-                    导出 PNG
-                  </button>
+                  <section className="curve-panel curve-panel-sidebar">
+                    <div className="section-title">
+                      <div><p className="eyebrow">CURVE MANAGER</p><h2>逐条曲线编辑</h2></div>
+                      <p>显示、改名、颜色、范围和标注位置。</p>
+                    </div>
+                    {active.length ? <div className="curve-list">{active.map((t) => {
+                      const s = styles[t.id] || {visible:true,name:t.file.replace(/\.(txt|raw)$/i,""),color:palette[0],labelX:.72,labelY:.08,xMin:"",xMax:"",yMin:"",yMax:""};
+                      return <article className="curve" key={t.id}>
+                        <div className="curve-top">
+                          <input aria-label="颜色" type="color" value={s.color} onChange={(e)=>edit(t.id,{color:e.target.value})}/>
+                          <input className="name" value={s.name} onChange={(e)=>edit(t.id,{name:e.target.value})}/>
+                          <label className="check"><input type="checkbox" checked={s.visible} onChange={(e)=>edit(t.id,{visible:e.target.checked})}/>显示</label>
+                          <button onClick={()=>setStyles((o)=>Object.fromEntries(Object.entries(o).map(([id,v])=>[id,{...v,visible:id===t.id}])))}>仅看此线</button>
+                        </div>
+                        <div className="curve-bottom curve-data-range">
+                          {(["xMin","xMax","yMin","yMax"] as const).map((key)=><label key={key}>{key.replace("Min"," min").replace("Max"," max")}<input value={s[key]} onChange={(e)=>edit(t.id,{[key]:e.target.value})} placeholder="自动"/></label>)}
+                        </div>
+                        <div className="curve-bottom curve-label-position">
+                          <span title={t.file}>{t.file}</span>
+                          <label>标注 X<input type="number" min="0" max="1" step="0.01" value={s.labelX.toFixed(2)} onChange={(e)=>edit(t.id,{labelX:+e.target.value})}/></label>
+                          <label>标注 Y<input type="number" min="0" max="1" step="0.01" value={s.labelY.toFixed(2)} onChange={(e)=>edit(t.id,{labelY:+e.target.value})}/></label>
+                        </div>
+                      </article>;
+                    })}</div> : <div className="empty">当前波段暂无曲线。</div>}
+                  </section>
                 </aside>
                 <section className="stage">
                   <div className="plot-head">
@@ -778,142 +828,6 @@ export default function Page() {
                   />
                 </section>
               </div>
-              <section className="curve-panel">
-                <div className="section-title">
-                  <div>
-                    <p className="eyebrow">CURVE MANAGER</p>
-                    <h2>逐条曲线编辑</h2>
-                  </div>
-                  <p>可隐藏、仅看此线、改名、改颜色或精确修改标注位置。</p>
-                </div>
-                {active.length ? (
-                  <div className="curve-list">
-                    {active.map((t) => {
-                      const s = styles[t.id];
-                      return (
-                        <article className="curve" key={t.id}>
-                          <div className="curve-top">
-                            <input
-                              aria-label="颜色"
-                              type="color"
-                              value={s.color}
-                              onChange={(e) =>
-                                edit(t.id, { color: e.target.value })
-                              }
-                            />
-                            <input
-                              className="name"
-                              value={s.name}
-                              onChange={(e) =>
-                                edit(t.id, { name: e.target.value })
-                              }
-                            />
-                            <label className="check">
-                              <input
-                                type="checkbox"
-                                checked={s.visible}
-                                onChange={(e) =>
-                                  edit(t.id, { visible: e.target.checked })
-                                }
-                              />
-                              显示
-                            </label>
-                            <button
-                              onClick={() =>
-                                setStyles((o) =>
-                                  Object.fromEntries(
-                                    Object.entries(o).map(([id, v]) => [
-                                      id,
-                                      { ...v, visible: id === t.id },
-                                    ]),
-                                  ),
-                                )
-                              }
-                            >
-                              仅看此线
-                            </button>
-                          </div>
-                          <div className="curve-bottom curve-data-range">
-                            <label>
-                              X min
-                              <input
-                                value={s.xMin}
-                                onChange={(e) =>
-                                  edit(t.id, { xMin: e.target.value })
-                                }
-                                placeholder="??"
-                              />
-                            </label>
-                            <label>
-                              X max
-                              <input
-                                value={s.xMax}
-                                onChange={(e) =>
-                                  edit(t.id, { xMax: e.target.value })
-                                }
-                                placeholder="??"
-                              />
-                            </label>
-                            <label>
-                              Y min
-                              <input
-                                value={s.yMin}
-                                onChange={(e) =>
-                                  edit(t.id, { yMin: e.target.value })
-                                }
-                                placeholder="??"
-                              />
-                            </label>
-                            <label>
-                              Y max
-                              <input
-                                value={s.yMax}
-                                onChange={(e) =>
-                                  edit(t.id, { yMax: e.target.value })
-                                }
-                                placeholder="??"
-                              />
-                            </label>
-                          </div>
-                          <div className="curve-bottom">
-                            <span>{t.file}</span>
-                            <label>
-                              标注 X
-                              <input
-                                type="number"
-                                min="0"
-                                max="1"
-                                step="0.01"
-                                value={s.labelX.toFixed(2)}
-                                onChange={(e) =>
-                                  edit(t.id, { labelX: +e.target.value })
-                                }
-                              />
-                            </label>
-                            <label>
-                              标注 Y
-                              <input
-                                type="number"
-                                min="0"
-                                max="1"
-                                step="0.01"
-                                value={s.labelY.toFixed(2)}
-                                onChange={(e) =>
-                                  edit(t.id, { labelY: +e.target.value })
-                                }
-                              />
-                            </label>
-                          </div>
-                        </article>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="empty">
-                    上传 TXT 后，这里会列出当前波段和类型下的每一条曲线。
-                  </div>
-                )}
-              </section>
             </>
           )}
         </section>
